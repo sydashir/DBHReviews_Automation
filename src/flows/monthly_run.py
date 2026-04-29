@@ -59,10 +59,13 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
     sandbox_mode: bool = settings.get("sandbox_mode", False)
     sandbox_sheet_id: str = config.sandbox_sheet_id
 
-    all_reviews: list[ReviewEntry] = []
     monthly_counts: dict[str, int] = {}
+    # Collect all (review, staff) pairs before writing — enables highest-payout dedup
+    message_reviews: list[tuple[ReviewEntry, StaffMember]] = []
 
+    run_completed = False
     try:
+        # ── Phase 1: extract reviews from all messages (no sheet writes yet) ──
         for raw_msg in gmail_client.iter_voice_messages(gmail_svc, start_str, end_str):
             report.total_messages_fetched += 1
             processed = _process_message(
@@ -79,6 +82,9 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
                 report=report,
                 audit=audit,
                 dry_run=config.dry_run,
+                month=month,
+                sandbox_mode=sandbox_mode,
+                sandbox_sheet_id=sandbox_sheet_id,
             )
 
             if processed is None:
@@ -87,17 +93,43 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
             report.total_messages_processed += 1
 
             for review in processed.reviews_extracted:
-                all_reviews.append(review)
                 if processed.staff_member:
-                    staff = processed.staff_member
-                    sheets_writer.write_review(
-                        sheets_svc, review, staff,
-                        dry_run=config.dry_run,
-                        sandbox_mode=sandbox_mode,
-                        sandbox_sheet_id=sandbox_sheet_id,
+                    message_reviews.append((review, processed.staff_member))
+                    if processed.staff_member.name not in report.staff_with_reviews:
+                        report.staff_with_reviews.append(processed.staff_member.name)
+
+        # ── Phase 2: deduplicate — keep highest-payout version per reviewer ──
+        # Key: (staff_name, reviewer_name, date_str)
+        dedup_map: dict[tuple[str, str, str], tuple[ReviewEntry, StaffMember]] = {}
+        for review, staff in message_reviews:
+            date_str = format_sheet_date(review.review_date)
+            key = (staff.name, review.reviewer_name, date_str)
+            if key in dedup_map:
+                kept_payout = dedup_map[key][0].sub_total_payout
+                if review.sub_total_payout > kept_payout:
+                    logger.info(
+                        f"DEDUP upgrade: {review.reviewer_name} for {staff.name} "
+                        f"${kept_payout:.2f} → ${review.sub_total_payout:.2f}"
                     )
-                    if staff.name not in report.staff_with_reviews:
-                        report.staff_with_reviews.append(staff.name)
+                    dedup_map[key] = (review, staff)
+                else:
+                    logger.info(
+                        f"DEDUP discard: {review.reviewer_name} for {staff.name} "
+                        f"(kept ${kept_payout:.2f}, discarded ${review.sub_total_payout:.2f})"
+                    )
+            else:
+                dedup_map[key] = (review, staff)
+
+        # ── Phase 3: write the winning version of each review ──
+        all_reviews: list[ReviewEntry] = []
+        for review, staff in dedup_map.values():
+            all_reviews.append(review)
+            sheets_writer.write_review(
+                sheets_svc, review, staff,
+                dry_run=config.dry_run,
+                sandbox_mode=sandbox_mode,
+                sandbox_sheet_id=sandbox_sheet_id,
+            )
 
         report.total_reviews_extracted = len(all_reviews)
         report.total_qualifying_reviews = sum(1 for r in all_reviews if r.sub_total_payout > 0)
@@ -115,6 +147,9 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
             report.best_review_result = br_result.to_dict()
             winner_staff = registry.find_by_name(br_result.winner.staff_id)
             winner_sheet_id = winner_staff.individual_sheet_id if winner_staff else ""
+            # In sandbox mode route the winner write to the sandbox sheet
+            if sandbox_mode and sandbox_sheet_id:
+                winner_sheet_id = sandbox_sheet_id
             best_review.apply_winner(
                 sheets_svc, br_result.winner, winner_sheet_id, month, dry_run=config.dry_run
             )
@@ -124,11 +159,27 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
                 total_reviews=report.total_reviews_extracted,
             )
 
+        run_completed = True
+
     except Exception as exc:
         logger.exception(f"Monthly run failed: {exc}")
         report.errors.append({"type": "fatal", "message": str(exc)})
         raise
     finally:
+        # Completion flag in audit log — lets ops confirm the run finished cleanly
+        audit.log(AuditLogEntry(
+            run_id=run_id,
+            action="run_completed" if run_completed else "run_failed",
+            staff_name="SYSTEM",
+            detail={
+                "month": month,
+                "total_reviews": report.total_reviews_extracted,
+                "total_payout": report.total_payout_amount,
+                "dry_run": config.dry_run,
+                "completed": run_completed,
+            },
+            status="success" if run_completed else "error",
+        ))
         report.completed_at = datetime.utcnow()
         audit.flush()
         _cleanup_temp(config)
@@ -154,6 +205,9 @@ def _process_message(
     report: MonthlyRunReport,
     audit: AuditLogger,
     dry_run: bool,
+    month: str,
+    sandbox_mode: bool,
+    sandbox_sheet_id: str,
 ) -> ProcessedMessage | None:
     msg_id = raw_msg["id"]
     received_at = gmail_client.parse_received_at(raw_msg)
@@ -206,6 +260,24 @@ def _process_message(
         message_type=msg_type,
         staff_member=staff,
     )
+
+    # Pre-populate monthly count from the sheet the first time we see this staff
+    # member. This ensures the 15-cap is accurate even on a re-run of the same month.
+    if staff.name not in monthly_counts and not dry_run:
+        tab = month_tab_name(received_at)
+        sheet_id = sandbox_sheet_id if (sandbox_mode and sandbox_sheet_id) else staff.individual_sheet_id
+        if sheet_id:
+            existing = sheets_writer.count_paid_rows_in_tab(sheets_svc, sheet_id, tab)
+            monthly_counts[staff.name] = existing
+            if existing:
+                logger.info(
+                    f"Pre-loaded {existing} existing paid rows for {staff.name} "
+                    f"in '{tab}' (cap protection on re-run)"
+                )
+        else:
+            monthly_counts[staff.name] = 0
+    elif staff.name not in monthly_counts:
+        monthly_counts[staff.name] = 0
 
     staff_count = monthly_counts.get(staff.name, 0)
 

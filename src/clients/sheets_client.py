@@ -38,7 +38,7 @@ def append_row(service: Resource, sheet_id: str, tab_name: str, row: list[Any]) 
     body = {"values": [row]}
     result = service.spreadsheets().values().append(
         spreadsheetId=sheet_id,
-        range=f"'{tab_name}'!A:J",
+        range=f"'{tab_name}'!A:K",
         valueInputOption="USER_ENTERED",
         insertDataOption="INSERT_ROWS",
         body=body,
@@ -118,22 +118,25 @@ def batch_write(service: Resource, requests: list[dict], sheet_id: str) -> None:
     ).execute()
 
 
+# A  Staff Member | B  Review Name | C  Date | D  BU | E  Platform |
+# F  Not Live | G  Family/Friend of | H  Note |
+# I  Sub-Total Payout | J  Best Review Award | K  Total Payout
 _HEADER_LABELS = [
-    "Review Name", "Date (Notified)", "BU", "Platform",
+    "Staff Member", "Review Name", "Date (Notified)", "BU", "Platform",
     "Not Live", "Family/Friend of", "Note",
     "Sub-Total Payout", "Best Review Award", "Total Payout",
 ]
-_HEADER_COL_WIDTHS = [180, 120, 80, 90, 80, 100, 300, 130, 150, 120]
+_HEADER_COL_WIDTHS = [150, 180, 120, 80, 90, 80, 100, 300, 130, 150, 120]
 
 
 def setup_tab_headers(service: Resource, sheet_id: str, tab_name: str) -> None:
-    """Write the 10-column header row and apply formatting to a month tab."""
+    """Write the 11-column header row and apply formatting to a month tab."""
     tab_id = get_sheet_id_for_tab(service, sheet_id, tab_name)
     if tab_id is None:
         logger.warning(f"Cannot format tab '{tab_name}' — sheetId not found")
         return
 
-    write_range(service, sheet_id, f"'{tab_name}'!A1:J1", [_HEADER_LABELS])
+    write_range(service, sheet_id, f"'{tab_name}'!A1:K1", [_HEADER_LABELS])
 
     requests: list[dict] = [
         # Freeze row 1
@@ -146,7 +149,7 @@ def setup_tab_headers(service: Resource, sheet_id: str, tab_name: str) -> None:
                 "fields": "gridProperties.frozenRowCount",
             }
         },
-        # Dark blue header background + white bold text
+        # Dark blue header background + white bold text (A–K)
         {
             "repeatCell": {
                 "range": {
@@ -154,7 +157,7 @@ def setup_tab_headers(service: Resource, sheet_id: str, tab_name: str) -> None:
                     "startRowIndex": 0,
                     "endRowIndex": 1,
                     "startColumnIndex": 0,
-                    "endColumnIndex": 10,
+                    "endColumnIndex": 11,
                 },
                 "cell": {
                     "userEnteredFormat": {
@@ -169,15 +172,15 @@ def setup_tab_headers(service: Resource, sheet_id: str, tab_name: str) -> None:
                 "fields": "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment)",
             }
         },
-        # Currency format for columns H, I, J (data rows only)
+        # Currency format for columns I, J, K (indices 8–10, data rows only)
         {
             "repeatCell": {
                 "range": {
                     "sheetId": tab_id,
                     "startRowIndex": 1,
                     "endRowIndex": 1000,
-                    "startColumnIndex": 7,
-                    "endColumnIndex": 10,
+                    "startColumnIndex": 8,
+                    "endColumnIndex": 11,
                 },
                 "cell": {
                     "userEnteredFormat": {
@@ -192,7 +195,7 @@ def setup_tab_headers(service: Resource, sheet_id: str, tab_name: str) -> None:
         },
     ]
 
-    # Column widths A–J
+    # Column widths A–K
     for col_idx, width_px in enumerate(_HEADER_COL_WIDTHS):
         requests.append({
             "updateDimensionProperties": {

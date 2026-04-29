@@ -12,6 +12,7 @@ from tenacity import (
     wait_exponential,
 )
 
+from src.processors.image_preprocessor import preprocess_for_vision
 from src.utils.image_utils import detect_media_type, resize_if_large, to_base64
 
 
@@ -33,8 +34,13 @@ def extract_reviews_from_image(
     primary_model: str,
     fallback_model: str,
 ) -> list[dict]:
-    image_bytes = resize_if_large(image_bytes)
-    media_type = detect_media_type(image_bytes)
+    try:
+        image_bytes = preprocess_for_vision(image_bytes)
+        media_type = "image/jpeg"
+    except Exception as exc:
+        logger.warning(f"Image preprocessing failed ({exc}), using original")
+        image_bytes = resize_if_large(image_bytes)
+        media_type = detect_media_type(image_bytes)
     b64 = to_base64(image_bytes)
 
     for model in (primary_model, fallback_model):

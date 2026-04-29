@@ -12,7 +12,7 @@ from src.clients import gmail_client
 from src.config import Config
 from src.models import ReviewEntry
 from src.utils.date_utils import format_sheet_date
-from src.writers.sheets_writer import mark_best_review_winner
+from src.writers.sheets_writer import mark_best_review_winner, write_winner_summary_row
 
 
 @dataclass
@@ -270,7 +270,13 @@ def apply_winner(
         logger.warning(f"No sheet ID for {winner.staff_id} — cannot write $100 award")
         return
 
-    mark_best_review_winner(sheets_svc, staff_sheet_id, month, winner.reviewer_name, date_str)
+    marked = mark_best_review_winner(
+        sheets_svc, staff_sheet_id, month, winner.reviewer_name, date_str
+    )
+    if marked:
+        write_winner_summary_row(
+            sheets_svc, staff_sheet_id, month, winner.staff_id, winner.reviewer_name
+        )
     logger.info(f"Best review winner applied: {winner.reviewer_name} for {month}")
 
 
