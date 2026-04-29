@@ -2,9 +2,6 @@
 
 Automates the monthly review payout pipeline for District Behavioral Health (DBH). Replaces a 4–6 hour manual process with a fully automated system that runs unattended on a schedule.
 
-**Client:** District Behavioral Health
-**Agency:** Hybrid Media Works
-**Project Code:** DBH-RPA
 
 ---
 
