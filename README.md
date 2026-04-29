@@ -127,7 +127,7 @@ Open `.env` and fill in:
 | `ANTHROPIC_API_KEY` | Your Anthropic API key |
 | `GOOGLE_CREDENTIALS_PATH` | Path to `credentials/credentials.json` (generated in step 3) |
 | `MASTER_SHEET_ID` | `1Uci-g26Pv9KwGuAIH9XUKHGSjhnupMCslCAoRPoRYjA` (already set) |
-| `JAKE_EMAIL` | jake@districtbehavioralhealth.com |
+| `EMAIL` | jak**********lth.com |
 | `OPERATOR_EMAIL` | Your email for alerts and approvals |
 | `TEMPLATE_SHEET_ID` | **Pending from Jake** — required for new staff onboarding |
 | `AP_EMAIL` | **Pending from Jake** — required for end-of-month email |
