@@ -1,0 +1,42 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: dbh-review-automation
+  annotations:
+    run.googleapis.com/ingress: internal
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/execution-environment: gen2
+    spec:
+      timeoutSeconds: 600
+      containerConcurrency: 1
+      containers:
+        - image: gcr.io/PROJECT_ID/dbh-review-automation:latest
+          resources:
+            limits:
+              memory: 512Mi
+              cpu: "1"
+          env:
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: anthropic-api-key
+                  key: latest
+            - name: MASTER_SHEET_ID
+              value: "1Uci-g26Pv9KwGuAIH9XUKHGSjhnupMCslCAoRPoRYjA"
+            - name: GOOGLE_CREDENTIALS_PATH
+              value: "/secrets/credentials.json"
+            - name: DRY_RUN
+              value: "true"
+          volumeMounts:
+            - name: google-credentials
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: google-credentials
+          secret:
+            secretName: google-credentials

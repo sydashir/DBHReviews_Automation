@@ -1,0 +1,20 @@
+jobs:
+  - name: dbh-monthly-review-run
+    description: "Run monthly review extraction on the 1st of each month"
+    schedule: "0 9 1 * *"
+    timeZone: America/Los_Angeles
+    httpTarget:
+      uri: https://dbh-review-automation-HASH-uc.a.run.app/run-monthly
+      httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: dbh-automation@PROJECT_ID.iam.gserviceaccount.com
+
+  - name: dbh-end-of-month
+    description: "Freeze month tabs and email AP on the 5th of each month"
+    schedule: "0 9 5 * *"
+    timeZone: America/Los_Angeles
+    httpTarget:
+      uri: https://dbh-review-automation-HASH-uc.a.run.app/run-end-of-month
+      httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: dbh-automation@PROJECT_ID.iam.gserviceaccount.com

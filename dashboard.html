@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DBH Review Automation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { fontFamily: { sans: ['Inter','sans-serif'] } } }
+  }
+</script>
+<style>
+  body { font-family:'Inter',sans-serif; }
+  .sidebar-link { transition:all .15s; }
+  .sidebar-link.active { border-left:3px solid #0D9488; background:rgba(13,148,136,.12); color:#fff; }
+  .sidebar-link:not(.active):hover { background:rgba(255,255,255,.06); color:#CBD5E1; }
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+  .skeleton { background:linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%); background-size:200% 100%; animation:shimmer 1.4s infinite; border-radius:8px; }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+  .progress-stripe { background-image:repeating-linear-gradient(45deg,transparent,transparent 10px,rgba(255,255,255,.15) 10px,rgba(255,255,255,.15) 20px); animation:stripe-move .8s linear infinite; }
+  @keyframes stripe-move { 0%{background-position:0 0} 100%{background-position:28px 0} }
+  .log-entry { animation:fadeIn .2s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+  .toast { animation:slideIn .3s ease; }
+  @keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:none;opacity:1} }
+  .star-filled { color:#F59E0B; }
+  .star-empty { color:#E2E8F0; }
+  table tbody tr:nth-child(even) { background:#F8FAFC; }
+  table tbody tr:hover { background:#EFF6FF; }
+  .modal-backdrop { backdrop-filter:blur(4px); }
+  [data-tooltip]:hover::after { content:attr(data-tooltip); position:absolute; bottom:calc(100%+4px); left:50%; transform:translateX(-50%); background:#1E293B; color:#fff; font-size:11px; padding:4px 8px; border-radius:6px; white-space:nowrap; z-index:100; pointer-events:none; }
+  [data-tooltip] { position:relative; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+<!-- TEST MODE BANNER -->
+<div id="test-mode-banner" class="hidden fixed top-0 left-0 right-0 z-50 bg-amber-400 text-amber-900 text-center py-2 px-4 font-semibold text-sm">
+  ⚠️ TEST MODE — Writing to sandbox sheet only. No real data will be modified.
+</div>
+
+<div class="flex h-screen">
+  <!-- SIDEBAR -->
+  <aside class="w-60 bg-[#0F172A] flex flex-col fixed h-full z-40 overflow-y-auto">
+    <div class="px-6 py-6 border-b border-slate-700">
+      <div class="text-white font-bold text-base leading-tight">DBH Review<br/>Automation</div>
+      <div class="text-slate-400 text-xs mt-1">District Behavioral Health</div>
+    </div>
+    <nav class="flex-1 px-3 py-4 space-y-1">
+      <button onclick="switchTab('home')" data-tab="home" class="sidebar-link active w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        Home
+      </button>
+      <button onclick="switchTab('run')" data-tab="run" class="sidebar-link w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Run Automation
+      </button>
+      <button onclick="switchTab('reviews')" data-tab="reviews" class="sidebar-link w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        Review Viewer
+      </button>
+      <button onclick="switchTab('best-review')" data-tab="best-review" class="sidebar-link w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+        Best Review
+      </button>
+      <button onclick="switchTab('staff')" data-tab="staff" class="sidebar-link w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Staff Registry
+      </button>
+      <button onclick="switchTab('logs')" data-tab="logs" class="sidebar-link w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        Logs
+      </button>
+      <button onclick="switchTab('settings')" data-tab="settings" class="sidebar-link w-full text-left px-3 py-2.5 rounded-lg text-slate-400 text-sm font-medium flex items-center gap-3">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+        Settings
+      </button>
+    </nav>
+    <div class="px-4 py-3 border-t border-slate-700">
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400 text-xs font-medium">Test Mode</span>
+        <button id="sandbox-toggle" onclick="toggleSandbox()" class="relative inline-flex h-5 w-9 items-center rounded-full bg-teal-600 transition-colors focus:outline-none">
+          <span id="sandbox-dot" class="translate-x-5 inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform"></span>
+        </button>
+      </div>
+      <div class="text-slate-500 text-xs mt-1" id="sandbox-label">Sandbox active</div>
+    </div>
+    <div class="px-6 py-3 border-t border-slate-700">
+      <div class="text-slate-600 text-xs">v1.1.0 · Hybrid Media Works</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="ml-60 flex-1 overflow-auto min-h-screen" id="main-content">
+    <div class="max-w-6xl mx-auto px-8 py-8">
+
+      <!-- ══════════════ HOME ══════════════ -->
+      <div id="tab-home" class="tab-panel active">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900">Dashboard</h1>
+            <p class="text-slate-500 text-sm mt-1">DBH Review Payout Automation</p>
+          </div>
+          <button onclick="switchTab('run')" class="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors shadow-sm">▶ Run This Month</button>
+        </div>
+
+        <!-- API status cards -->
+        <div class="grid grid-cols-3 gap-4 mb-6" id="status-cards">
+          <div class="skeleton h-24 rounded-xl"></div><div class="skeleton h-24 rounded-xl"></div><div class="skeleton h-24 rounded-xl"></div>
+        </div>
+
+        <!-- 6 stat cards -->
+        <div class="grid grid-cols-3 gap-4 mb-6" id="stat-cards">
+          <div class="skeleton h-24 rounded-xl"></div><div class="skeleton h-24 rounded-xl"></div><div class="skeleton h-24 rounded-xl"></div>
+          <div class="skeleton h-24 rounded-xl"></div><div class="skeleton h-24 rounded-xl"></div><div class="skeleton h-24 rounded-xl"></div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+          <h2 class="font-semibold text-slate-800 mb-4">Recent Activity</h2>
+          <div id="activity-feed" class="space-y-2">
+            <div class="skeleton h-8 rounded-lg"></div><div class="skeleton h-8 rounded-lg"></div><div class="skeleton h-8 rounded-lg"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ RUN AUTOMATION ══════════════ -->
+      <div id="tab-run" class="tab-panel">
+        <h1 class="text-2xl font-bold text-slate-900 mb-6">Run Automation</h1>
+        <!-- Active run banner -->
+        <div id="run-active-banner" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-4 mb-4 flex items-center gap-3">
+          <svg class="w-5 h-5 text-blue-600 animate-spin flex-shrink-0" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+          <span class="text-blue-700 text-sm font-medium" id="run-active-banner-text">A run is already in progress…</span>
+        </div>
+        <div id="run-controls" class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
+          <div class="grid grid-cols-2 gap-6">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-2">Month to Process</label>
+              <select id="run-month-select" onchange="updateStartBtn()" class="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500">
+                <option value="">— Select month —</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-2">Run Mode</label>
+              <div class="flex rounded-lg border border-slate-200 overflow-hidden">
+                <button id="mode-dry" onclick="setRunMode('dry')" class="flex-1 py-2.5 text-sm font-medium bg-teal-600 text-white">Dry Run (Preview)</button>
+                <button id="mode-live" onclick="setRunMode('live')" class="flex-1 py-2.5 text-sm font-medium bg-white text-slate-600 hover:bg-slate-50">Live Run (Write to Sheets)</button>
+              </div>
+            </div>
+          </div>
+          <div id="live-confirm-box" class="hidden mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+            <p class="text-amber-800 text-sm font-medium mb-2">⚠️ Live Run writes to real Google Sheets. Type <strong>CONFIRM</strong> to unlock:</p>
+            <input id="live-confirm-input" oninput="checkLiveConfirm()" type="text" placeholder="Type CONFIRM" class="border border-amber-300 rounded-lg px-3 py-2 text-sm w-48 focus:ring-2 focus:ring-amber-400" />
+          </div>
+          <div class="mt-6 flex items-center gap-4">
+            <button id="start-run-btn" onclick="startRun()" disabled class="bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-xl font-semibold text-sm transition-colors shadow-sm">Start Run</button>
+            <p class="text-slate-400 text-xs" id="start-hint">Select a month to begin</p>
+          </div>
+        </div>
+
+        <!-- Progress -->
+        <div id="run-progress" class="hidden bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
+          <div class="flex items-center justify-between mb-5">
+            <span class="font-semibold text-slate-800" id="run-step-label">Initializing...</span>
+            <span id="run-status-badge" class="px-2.5 py-1 bg-amber-100 text-amber-700 text-xs rounded-full font-medium">Running</span>
+          </div>
+          <!-- Vertical step tracker -->
+          <div id="run-step-tracker" class="space-y-1 mb-3"></div>
+          <!-- One-line live status -->
+          <div id="run-status-line" class="text-sm text-slate-500 pl-10 min-h-[1.4rem] mb-4 transition-all duration-300"></div>
+          <!-- Thin progress bar -->
+          <div class="bg-slate-100 rounded-full h-1.5 mb-4 overflow-hidden">
+            <div id="run-progress-bar" class="progress-stripe h-1.5 bg-teal-500 rounded-full transition-all duration-700" style="width:4%"></div>
+          </div>
+          <!-- Hidden technical log -->
+          <div>
+            <button onclick="toggleTechLog()" class="flex items-center gap-1.5 text-slate-400 hover:text-slate-600 text-xs font-medium transition-colors">
+              <span id="tech-log-arrow" class="inline-block">▶</span> View technical logs
+            </button>
+            <div id="run-log" class="hidden mt-2 bg-[#0F172A] rounded-xl p-4 h-48 overflow-y-auto font-mono text-xs space-y-0.5">
+              <p class="text-slate-500">No output yet.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div id="run-results" class="hidden">
+          <div class="grid grid-cols-4 gap-4 mb-6" id="run-summary-cards"></div>
+          <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-slate-800">Results by Staff</h3>
+              <div id="commit-btn-area"></div>
+            </div>
+            <div id="run-results-table"></div>
+          </div>
+          <div id="unmatched-warning" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4">
+            <h4 class="font-semibold text-amber-800 mb-2">⚠️ Unmatched Phone Numbers</h4>
+            <p class="text-amber-700 text-sm mb-2">These senders were not found in the staff registry:</p>
+            <div id="unmatched-list" class="space-y-1 font-mono text-sm text-amber-800"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ REVIEW VIEWER ══════════════ -->
+      <div id="tab-reviews" class="tab-panel">
+        <div class="flex items-center justify-between mb-6">
+          <h1 class="text-2xl font-bold text-slate-900">Review Viewer</h1>
+          <select id="reviews-month-select" onchange="loadReviews()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+            <option value="">— Select month —</option>
+          </select>
+        </div>
+        <!-- Manual review banner -->
+        <div id="manual-review-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4">
+          <span class="font-semibold text-amber-800" id="manual-review-banner-text"></span>
+          <span class="text-amber-700 text-sm ml-2">AI confidence was too low to auto-qualify. Edit and verify before committing.</span>
+          <button onclick="setReviewFilter('low')" class="ml-3 text-amber-700 border border-amber-400 hover:bg-amber-100 px-3 py-1 rounded-lg text-sm font-medium">View →</button>
+        </div>
+        <div class="flex gap-2 mb-6 flex-wrap">
+          <button onclick="setReviewFilter('all')" data-filter="all" class="review-filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-teal-600 text-white">All</button>
+          <button onclick="setReviewFilter('25')" data-filter="25" class="review-filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">$25 Reviews</button>
+          <button onclick="setReviewFilter('5')" data-filter="5" class="review-filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">$5 Reviews</button>
+          <button onclick="setReviewFilter('low')" data-filter="low" class="review-filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">Low Confidence</button>
+          <button onclick="setReviewFilter('contenders')" data-filter="contenders" class="review-filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">🏆 Best Contenders</button>
+        </div>
+        <div id="reviews-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="col-span-2 text-center text-slate-400 py-12">Select a month to load reviews</div>
+        </div>
+      </div>
+
+      <!-- ══════════════ BEST REVIEW ══════════════ -->
+      <div id="tab-best-review" class="tab-panel">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900">Best Review</h1>
+            <p class="text-slate-500 text-sm mt-1" id="best-review-subtitle">Select a month to see AI-selected candidates</p>
+          </div>
+          <select id="best-review-month-select" onchange="loadBestReview()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+            <option value="">— Select month —</option>
+          </select>
+        </div>
+        <div id="best-review-cards" class="grid grid-cols-3 gap-4 mb-6">
+          <div class="col-span-3 text-center text-slate-400 py-12">Select a month to see candidates</div>
+        </div>
+      </div>
+
+      <!-- ══════════════ STAFF REGISTRY ══════════════ -->
+      <div id="tab-staff" class="tab-panel">
+        <div class="flex items-center justify-between mb-4">
+          <h1 class="text-2xl font-bold text-slate-900">Staff Registry</h1>
+          <button onclick="openAddStaffModal()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl font-semibold text-sm transition-colors shadow-sm">+ Add Staff</button>
+        </div>
+
+        <!-- Missing data banner -->
+        <div id="missing-data-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 flex items-center justify-between">
+          <div>
+            <span class="font-semibold text-amber-800" id="missing-data-text"></span>
+            <span class="text-amber-700 text-sm ml-2">The automation cannot process their reviews.</span>
+          </div>
+          <button onclick="setStaffFilter('missing')" class="text-amber-700 border border-amber-400 hover:bg-amber-100 px-3 py-1.5 rounded-lg text-sm font-medium">View Missing</button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-4 mb-4" id="staff-stats-cards">
+          <div class="skeleton h-20 rounded-xl"></div><div class="skeleton h-20 rounded-xl"></div><div class="skeleton h-20 rounded-xl"></div><div class="skeleton h-20 rounded-xl"></div>
+        </div>
+
+        <div class="flex gap-3 mb-3">
+          <input id="staff-search" oninput="filterStaff()" type="text" placeholder="Search by name..." class="flex-1 border border-slate-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500" />
+          <select id="staff-facility-filter" onchange="filterStaff()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+            <option value="">All Facilities</option>
+          </select>
+          <button onclick="setStaffFilter('missing')" id="missing-filter-btn" class="border border-slate-200 text-slate-600 hover:bg-slate-50 px-3 py-2 rounded-lg text-sm font-medium">Missing Data</button>
+          <button onclick="setStaffFilter('all')" id="all-filter-btn" class="hidden border border-teal-400 text-teal-700 bg-teal-50 px-3 py-2 rounded-lg text-sm font-medium">Show All ✕</button>
+        </div>
+
+        <!-- Bulk action bar -->
+        <div id="bulk-action-bar" class="hidden bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 mb-3 flex items-center gap-4">
+          <span class="text-blue-700 text-sm font-medium" id="selected-count-label">0 selected</span>
+          <div class="flex gap-2 ml-auto">
+            <button onclick="bulkSetStatus('active')" class="px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded-lg text-sm font-medium">Mark Active</button>
+            <button onclick="bulkSetStatus('inactive')" class="px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-sm font-medium">Mark Inactive</button>
+            <button onclick="openBulkDeleteModal()" class="px-3 py-1.5 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg text-sm font-medium">Delete Selected</button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 border-b border-slate-100">
+              <tr>
+                <th class="px-4 py-3 w-8"><input type="checkbox" id="select-all-checkbox" onchange="toggleSelectAll(this)" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" /></th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Name</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Facility</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Phone</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Sheet</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Status</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="staff-table-body">
+              <tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ══════════════ LOGS ══════════════ -->
+      <div id="tab-logs" class="tab-panel">
+        <div class="flex items-center justify-between mb-6">
+          <h1 class="text-2xl font-bold text-slate-900">Logs</h1>
+          <a href="/api/logs/export" download="dbh_run_history.csv" class="border border-slate-200 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Export CSV
+          </a>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden mb-6">
+          <div class="px-6 py-4 border-b border-slate-100"><h2 class="font-semibold text-slate-800">Run History</h2></div>
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 border-b border-slate-100">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Date</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Month</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Mode</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Messages</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Reviews</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Payout</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Status</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Details</th>
+              </tr>
+            </thead>
+            <tbody id="logs-table-body"><tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Loading...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden mb-6">
+          <div class="px-6 py-4 border-b border-slate-100">
+            <h2 class="font-semibold text-slate-800">Unmatched Senders</h2>
+            <p class="text-slate-400 text-xs mt-1">Phone numbers that texted in but aren't in the registry</p>
+          </div>
+          <div id="unmatched-senders-panel"><div class="px-6 py-4 text-slate-400 text-sm">Loading...</div></div>
+        </div>
+      </div>
+
+      <!-- ══════════════ SETTINGS ══════════════ -->
+      <div id="tab-settings" class="tab-panel">
+        <h1 class="text-2xl font-bold text-slate-900 mb-6">Settings</h1>
+
+        <!-- Payout Rules -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
+          <h2 class="font-semibold text-slate-800 mb-4">Payout Rules</h2>
+          <div class="grid grid-cols-2 gap-4 mb-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">5-star + written review ($)</label>
+              <input id="setting-payout-25" type="number" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">4-5 star blank review ($)</label>
+              <input id="setting-payout-5" type="number" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Best review bonus ($)</label>
+              <input id="setting-payout-bonus" type="number" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Max reviews per staff / month</label>
+              <input id="setting-max-reviews" type="number" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" />
+            </div>
+          </div>
+          <button onclick="savePayoutSettings()" class="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 rounded-xl font-semibold text-sm">Save Rules</button>
+        </div>
+
+        <!-- Notification Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
+          <h2 class="font-semibold text-slate-800 mb-4">Notification Settings</h2>
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-slate-700 mb-1">Best review notification email</label>
+            <input id="setting-email" type="email" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 max-w-sm" />
+            <p class="text-slate-400 text-xs mt-1">Notified when best review winner is selected</p>
+          </div>
+          <button onclick="saveNotifSettings()" class="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 rounded-xl font-semibold text-sm">Save</button>
+        </div>
+
+        <!-- Sheet Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
+          <h2 class="font-semibold text-slate-800 mb-4">Sheet Settings</h2>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+              <div>
+                <div class="text-sm font-medium text-slate-700">Master Sheet</div>
+                <div class="text-xs text-slate-400 font-mono mt-0.5" id="display-master-sheet"></div>
+              </div>
+              <a id="master-sheet-link" href="#" target="_blank" class="text-teal-600 hover:text-teal-700 text-sm font-medium">Open ↗</a>
+            </div>
+            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+              <div>
+                <div class="text-sm font-medium text-slate-700">Sandbox Sheet</div>
+                <div class="text-xs text-slate-400 font-mono mt-0.5" id="display-sandbox-sheet"></div>
+              </div>
+              <a id="sandbox-sheet-link" href="#" target="_blank" class="text-teal-600 hover:text-teal-700 text-sm font-medium">Open ↗</a>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 mt-4 pt-4 border-t border-slate-100">
+            <span class="text-sm font-medium text-slate-700">Test Mode (Sandbox)</span>
+            <button id="settings-sandbox-toggle" onclick="toggleSandbox(); updateSettingsPage()" class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none">
+              <span id="settings-sandbox-dot" class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform"></span>
+            </button>
+            <span class="text-slate-400 text-xs" id="settings-sandbox-label"></span>
+          </div>
+        </div>
+
+        <!-- Schedule -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+          <h2 class="font-semibold text-slate-800 mb-3">Schedule</h2>
+          <div class="text-slate-600 text-sm">Automation runs on the 1st of each month</div>
+          <div class="mt-2 text-slate-500 text-sm">Next scheduled run: <span class="font-medium text-slate-700" id="next-run-date">—</span></div>
+        </div>
+      </div>
+
+    </div><!-- /max-w -->
+  </main>
+</div>
+
+<!-- TOAST -->
+<div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+<!-- ═══════════ MODALS ═══════════ -->
+
+<!-- Add Staff -->
+<div id="modal-add-staff" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Add Staff Member</h3>
+    <div class="space-y-3">
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Full Name *</label><input id="new-staff-name" type="text" placeholder="Jane Smith" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Facility *</label><input id="new-staff-facility" type="text" placeholder="CAD Laguna" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Phone Number</label><input id="new-staff-phone" type="text" placeholder="+12125551234" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Google Sheet URL</label><input id="new-staff-sheet" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+    </div>
+    <div class="flex gap-3 mt-5">
+      <button onclick="saveNewStaff()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl font-semibold text-sm">Add Staff</button>
+      <button onclick="closeModal('modal-add-staff')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Staff -->
+<div id="modal-edit-staff" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-1">Edit Staff Member</h3>
+    <p class="text-slate-500 text-sm mb-4" id="edit-staff-name-display"></p>
+    <input type="hidden" id="edit-staff-name-key" />
+    <div class="space-y-3">
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Phone Number</label><input id="edit-staff-phone" type="text" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Google Sheet URL</label><input id="edit-staff-sheet" type="text" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
+        <select id="edit-staff-status" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+          <option value="active">Active</option><option value="inactive">Inactive</option>
+        </select>
+      </div>
+    </div>
+    <div class="flex gap-3 mt-5">
+      <button onclick="saveEditStaff()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl font-semibold text-sm">Save</button>
+      <button onclick="closeModal('modal-edit-staff')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Staff -->
+<div id="modal-delete-staff" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-2">Delete Staff Member</h3>
+    <p class="text-slate-600 text-sm mb-1">Are you sure you want to delete:</p>
+    <p class="font-semibold text-slate-800 mb-4" id="delete-staff-name-display"></p>
+    <p class="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg p-3 mb-4">This cannot be undone.</p>
+    <div class="flex gap-3">
+      <button onclick="executeDeleteStaff()" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl font-semibold text-sm">Delete Staff</button>
+      <button onclick="closeModal('modal-delete-staff')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk Delete -->
+<div id="modal-bulk-delete" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-2">Delete Selected Staff</h3>
+    <p class="text-slate-600 text-sm mb-2">This will permanently delete:</p>
+    <div id="bulk-delete-names" class="max-h-40 overflow-y-auto mb-4 space-y-1"></div>
+    <p class="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg p-3 mb-4">This cannot be undone.</p>
+    <div class="flex gap-3">
+      <button onclick="executeBulkDelete()" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl font-semibold text-sm">Delete All</button>
+      <button onclick="closeModal('modal-bulk-delete')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Assign Number -->
+<div id="modal-assign-number" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-2">Assign Phone Number</h3>
+    <p class="text-slate-500 text-sm mb-4" id="assign-number-phone-label"></p>
+    <label class="block text-sm font-medium text-slate-700 mb-2">Assign to Staff Member</label>
+    <select id="assign-number-staff-select" class="w-full border border-slate-200 rounded-lg px-3 py-2.5 mb-4 text-sm focus:ring-2 focus:ring-teal-500">
+      <option value="">— Select staff —</option>
+    </select>
+    <div class="flex gap-3">
+      <button onclick="saveAssignNumber()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl font-semibold text-sm">Assign</button>
+      <button onclick="closeModal('modal-assign-number')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Override Best Review -->
+<div id="modal-override-best" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
+    <div class="text-center mb-4">
+      <h3 class="font-bold text-lg text-slate-900">Override AI Selection</h3>
+      <p class="text-slate-500 text-sm mt-1">Are you sure you want to override the AI selection?</p>
+    </div>
+    <div class="mb-4">
+      <label class="block text-sm font-medium text-slate-700 mb-1">Select a different winner:</label>
+      <select id="override-candidates-dropdown" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500"></select>
+    </div>
+    <div class="mb-4">
+      <label class="block text-sm font-medium text-slate-700 mb-1">Reason for override:</label>
+      <input id="override-reason" type="text" placeholder="Optional reason..." class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" />
+    </div>
+    <p class="text-amber-700 text-sm bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">This will write a $100 award to the new winner's sheet and send a notification email.</p>
+    <div class="flex gap-3">
+      <button onclick="executeOverrideWinner()" class="flex-1 bg-amber-600 hover:bg-amber-700 text-white py-2.5 rounded-xl font-semibold text-sm">Confirm Override</button>
+      <button onclick="closeModal('modal-override-best')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Commit -->
+<div id="modal-commit" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-2">Commit to Google Sheets</h3>
+    <p class="text-slate-500 text-sm mb-4" id="commit-detail-text"></p>
+    <p class="text-red-700 text-sm bg-red-50 border border-red-200 rounded-lg p-3 mb-4">⚠️ This writes all extracted reviews to real staff sheets. Cannot be undone.</p>
+    <div class="flex gap-3">
+      <button onclick="executeCommit()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl font-semibold text-sm">Commit to Sheets</button>
+      <button onclick="closeModal('modal-commit')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Log Detail -->
+<div id="modal-log-detail" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-lg text-slate-900" id="log-detail-title">Run Details</h3>
+      <button onclick="closeModal('modal-log-detail')" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+    </div>
+    <div id="log-detail-body"></div>
+  </div>
+</div>
+
+<!-- Edit Review -->
+<div id="modal-edit-review" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6">
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Edit Review</h3>
+    <input type="hidden" id="edit-review-id" />
+    <div class="space-y-3">
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Reviewer Name</label><input id="edit-review-name" type="text" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500" /></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Star Rating</label>
+        <select id="edit-review-stars" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+          <option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option>
+        </select>
+      </div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Review Text</label><textarea id="edit-review-text" rows="4" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 resize-none"></textarea></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Platform</label>
+        <select id="edit-review-platform" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+          <option value="Google">Google</option><option value="Yelp">Yelp</option><option value="Other">Other</option><option value="Unknown">Unknown</option>
+        </select>
+      </div>
+    </div>
+    <div class="flex gap-3 mt-5">
+      <button onclick="saveReviewEdit()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl font-semibold text-sm">Save</button>
+      <button onclick="closeModal('modal-edit-review')" class="flex-1 border border-slate-200 text-slate-600 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-50">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Constants ────────────────────────────────────────────────────────────────
+const MONTHS = ['Apr 2026','Mar 2026','Feb 2026','Jan 2026','Dec 2025','Nov 2025','Oct 2025'];
+const RUN_STEPS = [
+  { key:'gmail',   label:'Connecting to Gmail' },
+  { key:'fetch',   label:'Fetching messages' },
+  { key:'ai',      label:'Reading screenshots with AI' },
+  { key:'qualify', label:'Calculating payouts' },
+  { key:'write',   label:'Writing to staff sheets' },
+  { key:'best',    label:'Selecting best review' },
+  { key:'done',    label:'Done' },
+];
+
+// ─── Step Tracker ─────────────────────────────────────────────────────────────
+let _stepStates = {};  // index → 'pending'|'active'|'done'|'error'
+let _activeStepIdx = 0;
+
+function initStepTracker() {
+  _stepStates = {};
+  RUN_STEPS.forEach((_, i) => { _stepStates[i] = i === 0 ? 'active' : 'pending'; });
+  _activeStepIdx = 0;
+  document.getElementById('run-status-line').textContent = '';
+  renderStepTracker();
+}
+
+function advanceToStep(idx) {
+  if (_stepStates[idx] === 'active' || _stepStates[idx] === 'done') return;
+  for (let i = 0; i < idx; i++) { if (_stepStates[i] !== 'done') _stepStates[i] = 'done'; }
+  _stepStates[idx] = 'active';
+  _activeStepIdx = idx;
+  const pct = Math.max(4, (idx / (RUN_STEPS.length - 1)) * 88);
+  document.getElementById('run-progress-bar').style.width = pct + '%';
+  renderStepTracker();
+}
+
+function markStepDone(idx) {
+  _stepStates[idx] = 'done';
+  const next = idx + 1;
+  if (next < RUN_STEPS.length) { _stepStates[next] = 'active'; _activeStepIdx = next; }
+  renderStepTracker();
+}
+
+function markStepError(idx) {
+  _stepStates[idx] = 'error';
+  document.getElementById('run-progress-bar').style.width = '100%';
+  document.getElementById('run-progress-bar').className = 'h-1.5 bg-red-500 rounded-full';
+  renderStepTracker();
+}
+
+function renderStepTracker() {
+  const c = document.getElementById('run-step-tracker');
+  if (!c) return;
+  c.innerHTML = RUN_STEPS.map((step, i) => {
+    const st = _stepStates[i] || 'pending';
+    let icon, textCls, rowCls = 'flex items-center gap-3 py-1';
+    if (st === 'done') {
+      icon = `<div class="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0"><svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg></div>`;
+      textCls = 'text-slate-400 text-sm line-through';
+    } else if (st === 'active') {
+      icon = `<div class="w-7 h-7 rounded-full bg-teal-100 flex items-center justify-center flex-shrink-0"><svg class="w-4 h-4 text-teal-600 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg></div>`;
+      textCls = 'text-teal-700 text-sm font-semibold';
+      rowCls += ' bg-teal-50 rounded-lg px-2 -mx-2';
+    } else if (st === 'error') {
+      icon = `<div class="w-7 h-7 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0"><svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></div>`;
+      textCls = 'text-red-600 text-sm font-semibold';
+    } else {
+      icon = `<div class="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0"><div class="w-2.5 h-2.5 rounded-full bg-slate-300"></div></div>`;
+      textCls = 'text-slate-400 text-sm';
+    }
+    return `<div class="${rowCls}">${icon}<span class="${textCls}">${step.label}</span></div>`;
+  }).join('');
+}
+
+function setStatusLine(text) {
+  const el = document.getElementById('run-status-line');
+  if (el) el.textContent = text;
+}
+
+function processLogForSteps(text) {
+  const t = text.toLowerCase();
+  // Gmail connected
+  if (t.includes('starting monthly run')) { advanceToStep(0); setStatusLine('Checking Gmail…'); }
+  // Messages fetched
+  if (t.includes('iter_voice') || (t.includes('message') && t.includes('fetched'))) { advanceToStep(1); }
+  // First message_processed tells us fetch is done
+  if (t.includes('message_processed')) {
+    if (_stepStates[1] !== 'done') markStepDone(1);
+    advanceToStep(2);
+    const staffM = text.match(/staff=([^\s]+(?:\s[^\s]+)*?)\s+status/);
+    const revM   = text.match(/'reviews':\s*(\d+)/);
+    const payM   = text.match(/'payout':\s*([\d.]+)/);
+    if (staffM) {
+      const r = revM ? revM[1] : '?';
+      const p = payM ? ` · $${parseFloat(payM[1]).toFixed(0)} payout` : '';
+      setStatusLine(`Processed ${staffM[1]} — ${r} review${r!=='1'?'s':''}${p}`);
+    }
+  }
+  // Vision happening
+  if (t.includes('vision extraction') || t.includes('vision_extractor')) { advanceToStep(2); }
+  // Dry run write → qualify done, writing step
+  if (t.includes('[dry run] would write') || t.includes('written row for')) {
+    if (_stepStates[2] !== 'done') markStepDone(2);
+    if (_stepStates[3] !== 'done') markStepDone(3);
+    advanceToStep(4);
+    const staffM = text.match(/for ([^:]+?):/);
+    if (staffM) setStatusLine(`Writing ${staffM[1].trim()}…`);
+  }
+  // Best review
+  if (t.includes('best review') || t.includes('claude ai selected') || t.includes('best_review_notification')) {
+    if (_stepStates[4] !== 'done') markStepDone(4);
+    advanceToStep(5);
+    if (t.includes('claude ai selected')) {
+      const m = text.match(/selected best review:\s*([^(]+)/i);
+      if (m) setStatusLine(`Winner: ${m[1].trim()}`);
+    }
+  }
+  // Credit error
+  if (t.includes('credit') && (t.includes('low') || t.includes('insufficient') || t.includes('exhausted'))) {
+    markStepError(_activeStepIdx);
+    setStatusLine('AI credits exhausted — top up at console.anthropic.com, then retry');
+  }
+}
+
+function toggleTechLog() {
+  const log   = document.getElementById('run-log');
+  const arrow = document.getElementById('tech-log-arrow');
+  const open  = log.classList.toggle('hidden');
+  arrow.style.transform = open ? '' : 'rotate(90deg)';
+}
+
+// ─── State ────────────────────────────────────────────────────────────────────
+const state = {
+  sandbox: true,
+  runMode: 'dry',
+  liveConfirmed: false,
+  runInProgress: false,
+  currentRunId: null,
+  staffData: [],
+  reviewsData: [],
+  reviewsMonth: '',
+  bestReviewData: null,
+  bestReviewMonth: '',
+  pendingAssignPhone: null,
+  pendingCommitMonth: null,
+  pendingDeleteName: null,
+  selectedStaff: new Set(),
+  staffFilterMode: 'all',
+  statusLastChecked: null,
+};
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  state.sandbox = (localStorage.getItem('dbh_sandbox') ?? 'true') === 'true';
+  updateSandboxUI();
+
+  const lastTab = localStorage.getItem('dbh_last_tab') || 'home';
+  switchTab(lastTab);
+
+  populateMonthDropdowns();
+  loadHomeStatus();
+  loadHomeStats();
+  loadStaff();
+  loadLogs();
+  loadUnmatched();
+  loadSettings();
+
+  // Auto-refresh status every 60s
+  setInterval(loadHomeStatus, 60000);
+
+  // Poll for active run to guard against concurrent starts
+  checkActiveRun();
+  setInterval(checkActiveRun, 5000);
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('[id^="modal-"]').forEach(m => {
+        if (!m.classList.contains('hidden')) closeModal(m.id);
+      });
+    }
+  });
+
+  // Close modal on backdrop click
+  document.querySelectorAll('[id^="modal-"]').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); });
+  });
+});
+
+function populateMonthDropdowns() {
+  const ids = ['run-month-select','reviews-month-select','best-review-month-select'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    MONTHS.forEach(m => { const o = document.createElement('option'); o.value = m; o.textContent = m; el.appendChild(o); });
+  });
+}
+
+// ─── Tab switching ────────────────────────────────────────────────────────────
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.sidebar-link').forEach(b => b.classList.remove('active'));
+  const panel = document.getElementById('tab-' + tabId);
+  const btn = document.querySelector(`[data-tab="${tabId}"]`);
+  if (!panel || !btn) return;
+  panel.classList.add('active');
+  btn.classList.add('active');
+  document.getElementById('main-content').scrollTop = 0;
+  localStorage.setItem('dbh_last_tab', tabId);
+  if (tabId === 'settings') updateSettingsPage();
+}
+
+// ─── Sandbox ──────────────────────────────────────────────────────────────────
+function toggleSandbox() {
+  state.sandbox = !state.sandbox;
+  localStorage.setItem('dbh_sandbox', state.sandbox);
+  updateSandboxUI();
+}
+function updateSandboxUI() {
+  const on = state.sandbox;
+  document.getElementById('test-mode-banner').classList.toggle('hidden', !on);
+  document.getElementById('main-content').style.marginTop = on ? '36px' : '0';
+  document.getElementById('sandbox-dot').className = `${on ? 'translate-x-5' : 'translate-x-1'} inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform`;
+  document.getElementById('sandbox-toggle').className = `relative inline-flex h-5 w-9 items-center rounded-full ${on ? 'bg-teal-600' : 'bg-slate-600'} transition-colors focus:outline-none`;
+  document.getElementById('sandbox-label').textContent = on ? 'Sandbox active' : 'Live mode';
+}
+
+// ─── API helper ───────────────────────────────────────────────────────────────
+async function api(path, options = {}) {
+  const res = await fetch(path, { headers: {'Content-Type':'application/json'}, ...options });
+  if (!res.ok) { const e = await res.json().catch(() => ({detail:res.statusText})); throw new Error(e.detail || res.statusText); }
+  return res.json();
+}
+
+// ─── Toasts ───────────────────────────────────────────────────────────────────
+function toast(msg, type = 'success') {
+  const cls = { success:'bg-emerald-600', error:'bg-red-600', warning:'bg-amber-500', info:'bg-blue-600' };
+  const el = document.createElement('div');
+  el.className = `toast pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white max-w-xs ${cls[type]||cls.info}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 4000);
+}
+
+// ─── Modals ───────────────────────────────────────────────────────────────────
+function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+// ─── HOME ─────────────────────────────────────────────────────────────────────
+async function loadHomeStatus() {
+  state.statusLastChecked = new Date();
+  // Show loading state
+  document.getElementById('status-cards').innerHTML = [1,2,3].map(() =>
+    '<div class="skeleton h-24 rounded-xl"></div>'
+  ).join('');
+  try {
+    const data = await api('/api/status');
+    const ago = state.statusLastChecked ? state.statusLastChecked.toLocaleTimeString() : '';
+    document.getElementById('status-cards').innerHTML = data.services.map(svc => {
+      const ok = svc.status === 'connected';
+      const friendlyError = svc.error ? _friendlyStatusError(svc.error) : '';
+      return `<div class="bg-white rounded-xl shadow-sm border ${ok?'border-slate-100':'border-amber-100'} p-5 flex items-start gap-4">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${ok?'bg-emerald-50':'bg-amber-50'}">
+          ${ok
+            ? '<svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+            : '<svg class="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>'}
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="font-semibold text-slate-800 text-sm">${svc.name}</div>
+          <div class="text-xs mt-0.5 font-medium ${ok?'text-emerald-600':'text-amber-600'}">${ok?'Connected':'⚠️ Issue detected'}</div>
+          ${svc.detail ? `<div class="text-slate-400 text-xs mt-0.5 truncate">${svc.detail}</div>` : ''}
+          ${friendlyError ? `<div class="text-amber-600 text-xs mt-0.5 leading-snug">${friendlyError}</div>` : ''}
+          <div class="text-slate-300 text-xs mt-1">Checked ${ago}</div>
+        </div>
+      </div>`;
+    }).join('');
+  } catch(e) {
+    const ago = state.statusLastChecked ? state.statusLastChecked.toLocaleTimeString() : '';
+    document.getElementById('status-cards').innerHTML = `
+      <div class="col-span-3 bg-white rounded-xl border border-slate-100 p-5 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center">
+            <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+          </div>
+          <div>
+            <div class="font-medium text-slate-700 text-sm">Could not reach the server</div>
+            <div class="text-slate-400 text-xs mt-0.5">Make sure the dashboard is running · Last tried ${ago}</div>
+          </div>
+        </div>
+        <button onclick="loadHomeStatus()" class="flex-shrink-0 ml-4 border border-slate-200 text-slate-600 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-sm font-medium">Retry</button>
+      </div>`;
+  }
+}
+
+function _friendlyStatusError(msg) {
+  if (!msg) return '';
+  const m = msg.toLowerCase();
+  if (m.includes('credit') || m.includes('billing')) return 'No credits — top up at console.anthropic.com';
+  if (m.includes('invalid') && m.includes('key')) return 'API key is invalid — check ANTHROPIC_API_KEY in .env';
+  if (m.includes('credentials') || m.includes('not found')) return 'Auth file missing — run setup_auth.py to re-authenticate';
+  if (m.includes('permission') || m.includes('403')) return 'Permission denied — check Google account access';
+  if (m.includes('token') || m.includes('refresh') || m.includes('401')) return 'Session expired — re-authenticate via setup_auth.py';
+  return msg.length > 80 ? msg.slice(0, 80) + '…' : msg;
+}
+
+async function loadHomeStats() {
+  try {
+    const [runData, staffData] = await Promise.all([api('/api/last-run'), api('/api/staff')]);
+    const run = runData.last_run;
+    const stats = staffData.stats || {};
+
+    const cards = [
+      { label:'Last Run Date', value: run ? new Date(run.completed_at||run.started_at).toLocaleDateString() : '—', icon:'📅', color:'text-slate-800' },
+      { label:'Month Processed', value: run ? run.month : '—', icon:'📆', color:'text-slate-800' },
+      { label:'Reviews Found', value: run ? (run.reviews_extracted ?? 0) : '—', icon:'📋', color:'text-purple-600' },
+      { label:'Total Payout', value: run ? `$${(run.total_payout||0).toFixed(2)}` : '—', icon:'💰', color:'text-teal-600' },
+      {
+        label:'Staff with Phone',
+        value: `${stats.with_phone||0} / ${stats.total||0}`,
+        icon:'📱', color:'text-blue-600',
+        bar: stats.total ? Math.round((stats.with_phone||0)/stats.total*100) : 0,
+      },
+      {
+        label:'Staff with Sheet',
+        value: `${stats.with_sheet||0} / ${stats.total||0}`,
+        icon:'📊', color:'text-emerald-600',
+        bar: stats.total ? Math.round((stats.with_sheet||0)/stats.total*100) : 0,
+      },
+    ];
+
+    document.getElementById('stat-cards').innerHTML = cards.map(c => `
+      <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-5">
+        <div class="text-2xl mb-1">${c.icon}</div>
+        <div class="text-2xl font-bold ${c.color}">${c.value}</div>
+        <div class="text-slate-500 text-sm mt-0.5">${c.label}</div>
+        ${c.bar !== undefined ? `<div class="mt-2 bg-slate-100 rounded-full h-1.5 overflow-hidden"><div class="h-1.5 bg-current ${c.color} rounded-full" style="width:${c.bar}%;opacity:.5"></div></div>` : ''}
+      </div>`).join('');
+
+    const feed = document.getElementById('activity-feed');
+    if (run) {
+      const items = [
+        run.status === 'completed' ? `✅ Run completed for ${run.month}` : `❌ Run failed for ${run.month}`,
+        `📬 ${run.messages_fetched||0} messages fetched`,
+        `📝 ${run.reviews_extracted||0} reviews extracted`,
+        `👥 ${run.matched_staff||0} staff matched`,
+        run.dry_run ? `🔍 Dry run — no writes made` : `✍️ Live run — sheets updated`,
+      ];
+      feed.innerHTML = items.map(i => `<div class="text-sm text-slate-600 py-1.5 border-b border-slate-50 last:border-0">${i}</div>`).join('');
+    } else {
+      feed.innerHTML = '<div class="text-slate-400 text-sm">No runs yet. Click "Run This Month" to get started.</div>';
+    }
+  } catch(e) {
+    document.getElementById('stat-cards').innerHTML = `<div class="col-span-3 text-slate-400 text-sm p-4">No run data yet.</div>`;
+  }
+}
+
+// ─── RUN TAB ──────────────────────────────────────────────────────────────────
+function setRunMode(mode) {
+  state.runMode = mode;
+  state.liveConfirmed = false;
+  document.getElementById('mode-dry').className = `flex-1 py-2.5 text-sm font-medium ${mode==='dry'?'bg-teal-600 text-white':'bg-white text-slate-600 hover:bg-slate-50'}`;
+  document.getElementById('mode-live').className = `flex-1 py-2.5 text-sm font-medium ${mode==='live'?'bg-teal-600 text-white':'bg-white text-slate-600 hover:bg-slate-50'}`;
+  document.getElementById('live-confirm-box').classList.toggle('hidden', mode !== 'live');
+  document.getElementById('live-confirm-input').value = '';
+  updateStartBtn();
+}
+function checkLiveConfirm() { state.liveConfirmed = document.getElementById('live-confirm-input').value === 'CONFIRM'; updateStartBtn(); }
+function updateStartBtn() {
+  const month = document.getElementById('run-month-select').value;
+  const modeOk = state.runMode === 'dry' || (state.runMode === 'live' && state.liveConfirmed);
+  const ready = month && modeOk && !state.runInProgress;
+  document.getElementById('start-run-btn').disabled = !ready;
+  document.getElementById('start-hint').textContent =
+    state.runInProgress ? 'A run is already in progress — please wait' :
+    !month ? 'Select a month to begin' :
+    (state.runMode==='live'&&!state.liveConfirmed) ? 'Type CONFIRM to unlock live run' : '';
+}
+
+async function checkActiveRun() {
+  try {
+    const data = await api('/api/run/active');
+    const wasActive = state.runInProgress;
+    state.runInProgress = data.active;
+    if (wasActive !== data.active) updateStartBtn();
+    const banner = document.getElementById('run-active-banner');
+    if (banner) {
+      banner.classList.toggle('hidden', !data.active);
+      if (data.active) {
+        document.getElementById('run-active-banner-text').textContent =
+          `Run in progress (${data.run_id}) — started ${data.started_at ? new Date(data.started_at).toLocaleTimeString() : ''}`;
+      }
+    }
+  } catch {}
+}
+
+async function startRun() {
+  const month = document.getElementById('run-month-select').value;
+  if (!month) { toast('Please select a month first', 'error'); return; }
+  const dry = state.sandbox || state.runMode === 'dry';
+
+  document.getElementById('run-controls').classList.add('opacity-50','pointer-events-none');
+  document.getElementById('run-progress').classList.remove('hidden');
+  document.getElementById('run-results').classList.add('hidden');
+  document.getElementById('run-step-label').textContent = dry ? `Running dry run for ${month}…` : `Running live run for ${month}…`;
+  document.getElementById('run-status-badge').textContent = 'Running';
+  document.getElementById('run-status-badge').className = 'px-2.5 py-1 bg-amber-100 text-amber-700 text-xs rounded-full font-medium';
+  document.getElementById('run-progress-bar').className = 'progress-stripe h-1.5 bg-teal-500 rounded-full transition-all duration-700';
+  document.getElementById('run-progress-bar').style.width = '4%';
+
+  const logBox = document.getElementById('run-log');
+  logBox.innerHTML = '';
+  initStepTracker();
+
+  const addLog = (text, level = 'INFO') => {
+    const colors = { DEBUG:'text-slate-500', INFO:'text-green-400', WARNING:'text-amber-400', ERROR:'text-red-400', CRITICAL:'text-red-400', SUCCESS:'text-teal-400' };
+    const el = document.createElement('div');
+    el.className = `log-entry ${colors[level]||'text-slate-300'}`;
+    el.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+    logBox.appendChild(el);
+    logBox.scrollTop = logBox.scrollHeight;
+  };
+
+  addLog('Starting run…', 'INFO');
+
+  try {
+    const confirmToken = (!dry && state.liveConfirmed) ? 'CONFIRM' : '';
+    const resp = await api('/api/run', { method:'POST', body: JSON.stringify({ month, dry_run: dry, confirm_token: confirmToken }) });
+    state.currentRunId = resp.run_id;
+
+    const es = new EventSource(`/api/run/stream?run_id=${resp.run_id}`);
+    es.onmessage = e => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'log') {
+        addLog(msg.text, msg.level||'INFO');
+        processLogForSteps(msg.text);
+      } else if (msg.type === 'done') {
+        es.close();
+        // Mark all steps done
+        RUN_STEPS.forEach((_, i) => { _stepStates[i] = 'done'; });
+        renderStepTracker();
+        const bar = document.getElementById('run-progress-bar');
+        bar.style.width = '100%';
+        bar.className = 'h-1.5 bg-emerald-500 rounded-full transition-all duration-700';
+        document.getElementById('run-step-label').textContent = `Run Complete — ${month}`;
+        document.getElementById('run-status-badge').textContent = 'Done';
+        document.getElementById('run-status-badge').className = 'px-2.5 py-1 bg-emerald-100 text-emerald-700 text-xs rounded-full font-medium';
+        setStatusLine('');
+        document.getElementById('run-controls').classList.remove('opacity-50','pointer-events-none');
+        state.runInProgress = false;
+        updateStartBtn();
+        showRunResults(msg.summary, month, dry, resp.run_id);
+        loadHomeStats();
+      } else if (msg.type === 'error') {
+        es.close();
+        markStepError(_activeStepIdx);
+        const friendly = _friendlyRunError(msg.message);
+        setStatusLine(friendly);
+        document.getElementById('run-step-label').textContent = 'Run failed';
+        document.getElementById('run-status-badge').textContent = 'Error';
+        document.getElementById('run-status-badge').className = 'px-2.5 py-1 bg-red-100 text-red-700 text-xs rounded-full font-medium';
+        document.getElementById('run-controls').classList.remove('opacity-50','pointer-events-none');
+        state.runInProgress = false;
+        updateStartBtn();
+        addLog('ERROR: ' + msg.message, 'ERROR');
+        // Auto-expand technical log on error
+        document.getElementById('run-log').classList.remove('hidden');
+        document.getElementById('tech-log-arrow').style.transform = 'rotate(90deg)';
+        toast(friendly, 'error');
+      } else if (msg.type === 'heartbeat') {
+        // keep-alive — do nothing
+      }
+    };
+    es.onerror = () => {
+      es.close();
+      addLog('Connection to server lost', 'ERROR');
+      setStatusLine('Connection lost — check the terminal and try again');
+    };
+  } catch(e) {
+    document.getElementById('run-controls').classList.remove('opacity-50','pointer-events-none');
+    document.getElementById('run-progress').classList.add('hidden');
+    state.runInProgress = false;
+    updateStartBtn();
+    const friendly = _friendlyRunError(e.message);
+    toast(friendly, 'error');
+  }
+}
+
+function _friendlyRunError(msg) {
+  if (!msg) return 'Something went wrong — check technical logs';
+  const m = msg.toLowerCase();
+  if (m.includes('credit') || m.includes('billing') || m.includes('insufficient')) return 'AI credits exhausted — top up at console.anthropic.com, then retry';
+  if (m.includes('auth') || m.includes('credential') || m.includes('401')) return 'Authentication failed — Google credentials may have expired';
+  if (m.includes('network') || m.includes('connect') || m.includes('fetch')) return 'Network error — check your internet connection';
+  if (m.includes('already in progress') || m.includes('409')) return 'A run is already in progress — wait for it to finish';
+  return msg.length > 100 ? msg.slice(0, 100) + '…' : msg;
+}
+
+function showRunResults(summary, month, dry, runId) {
+  document.getElementById('run-results').classList.remove('hidden');
+  const s = summary || {};
+  document.getElementById('run-summary-cards').innerHTML = [
+    { label:'Messages Fetched', value:s.messages_fetched||0, color:'text-blue-600' },
+    { label:'Reviews Extracted', value:s.reviews_extracted||0, color:'text-purple-600' },
+    { label:'Staff Matched', value:s.matched_staff||0, color:'text-emerald-600' },
+    { label:'Total Payout', value:`$${(s.total_payout||0).toFixed(2)}`, color:'text-teal-600' },
+  ].map(c => `<div class="bg-white rounded-xl shadow-sm border border-slate-100 p-5 text-center"><div class="text-2xl font-bold ${c.color}">${c.value}</div><div class="text-slate-500 text-sm mt-1">${c.label}</div></div>`).join('');
+
+  let commitBtn = '';
+  if (dry) {
+    if (state.sandbox) {
+      commitBtn = `<button onclick="openCommitModal('${month}', ${s.reviews_extracted||0})" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-xl font-semibold text-sm shadow-sm">Commit to Sandbox Sheet (TEST) →</button>`;
+    } else {
+      commitBtn = `<button onclick="openCommitModal('${month}', ${s.reviews_extracted||0})" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl font-semibold text-sm shadow-sm">Looks good? Commit to Sheets →</button>`;
+    }
+  } else {
+    commitBtn = `<span class="px-3 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-sm font-medium">✓ Live Run Complete</span>`;
+  }
+  document.getElementById('commit-btn-area').innerHTML = commitBtn;
+
+  if ((s.unmatched||0) > 0) {
+    document.getElementById('unmatched-warning').classList.remove('hidden');
+    document.getElementById('unmatched-list').innerHTML = `<p class="text-amber-700 text-sm">${s.unmatched} unmatched sender(s) — see Logs tab for details.</p>`;
+  }
+  loadReviewResults(month);
+}
+
+async function loadReviewResults(month) {
+  try {
+    const data = await api('/api/reviews/' + encodeURIComponent(month));
+    const el = document.getElementById('run-results-table');
+    if (!data.reviews?.length) { el.innerHTML = '<p class="text-slate-400 text-sm py-4">No reviews found.</p>'; return; }
+    const byStaff = {};
+    data.reviews.forEach(item => {
+      const n = item.staff_name || item.review?.staff_id || 'Unknown';
+      if (!byStaff[n]) byStaff[n] = { reviews:[], payout:0 };
+      byStaff[n].reviews.push(item.review);
+      byStaff[n].payout += item.review?.sub_total_payout || 0;
+    });
+    el.innerHTML = `<table class="w-full text-sm"><thead class="bg-slate-50"><tr><th class="px-4 py-2 text-left font-semibold text-slate-700">Staff</th><th class="px-4 py-2 text-left font-semibold text-slate-700">Reviews</th><th class="px-4 py-2 text-left font-semibold text-slate-700">Payout</th><th class="px-4 py-2 text-left font-semibold text-slate-700">Status</th></tr></thead><tbody>${
+      Object.entries(byStaff).map(([n,d]) => `<tr class="border-t border-slate-100"><td class="px-4 py-2.5 font-medium text-slate-800">${n}</td><td class="px-4 py-2.5 text-slate-600">${d.reviews.length}</td><td class="px-4 py-2.5 font-semibold text-teal-600">$${d.payout.toFixed(2)}</td><td class="px-4 py-2.5"><span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-xs rounded-full">Ready</span></td></tr>`).join('')
+    }</tbody></table>`;
+  } catch {}
+}
+
+function openCommitModal(month, count) {
+  state.pendingCommitMonth = month;
+  const target = state.sandbox ? 'sandbox sheet (TEST)' : 'production staff sheets';
+  document.getElementById('commit-detail-text').textContent =
+    `This will write ${count} reviews to ${target} for ${month}.`;
+  openModal('modal-commit');
+}
+async function executeCommit() {
+  closeModal('modal-commit');
+  // Send confirm_token for production commits; sandbox commits don't require it
+  const confirmToken = state.sandbox ? '' : 'CONFIRM';
+  try {
+    const data = await api('/api/commit/' + encodeURIComponent(state.pendingCommitMonth), {
+      method: 'POST',
+      body: JSON.stringify({ confirm_token: confirmToken }),
+    });
+    const modeLabel = data.sandbox_mode ? 'sandbox sheet' : 'staff sheets';
+    toast(`Committed to ${modeLabel}! ${data.written} reviews written.`, 'success');
+    if (data.errors?.length) toast(`${data.errors.length} errors — check logs`, 'warning');
+    loadLogs();
+  } catch(e) { toast('Commit failed: ' + e.message, 'error'); }
+}
+
+// ─── REVIEWS ──────────────────────────────────────────────────────────────────
+let activeReviewFilter = 'all';
+async function loadReviews() {
+  const month = document.getElementById('reviews-month-select').value;
+  if (!month) return;
+  state.reviewsMonth = month;
+  document.getElementById('reviews-grid').innerHTML = '<div class="col-span-2 text-center text-slate-400 py-8">Loading...</div>';
+  try {
+    const data = await api('/api/reviews/' + encodeURIComponent(month));
+    state.reviewsData = data.reviews || [];
+    if (!state.reviewsData.length) {
+      document.getElementById('reviews-grid').innerHTML = '<div class="col-span-2 text-center text-slate-400 py-12"><div class="text-4xl mb-3">📋</div><div class="font-medium text-slate-500">No reviews found for this month.</div><div class="text-sm mt-1">Run the automation first, then come back here.</div></div>';
+    } else {
+      renderReviews();
+    }
+  } catch(e) {
+    document.getElementById('reviews-grid').innerHTML = '<div class="col-span-2 text-center text-slate-400 py-12"><div class="text-4xl mb-3">📋</div><div class="font-medium text-slate-500">No reviews found for this month.</div><div class="text-sm mt-1">Run the automation first, then come back here.</div></div>';
+  }
+}
+function setReviewFilter(f) {
+  activeReviewFilter = f;
+  document.querySelectorAll('.review-filter-btn').forEach(b => {
+    b.className = `review-filter-btn px-4 py-1.5 rounded-full text-sm font-medium ${b.dataset.filter===f?'bg-teal-600 text-white':'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`;
+  });
+  renderReviews();
+}
+function renderStars(n) {
+  return Array.from({length:5},(_,i)=>`<svg class="w-4 h-4 ${i<n?'star-filled':'star-empty'}" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>`).join('');
+}
+function renderReviews() {
+  const grid = document.getElementById('reviews-grid');
+
+  // Count manual-review items and update banner
+  const manualCount = state.reviewsData.filter(i => i.review?.needs_manual_review).length;
+  const banner = document.getElementById('manual-review-banner');
+  if (banner) {
+    banner.classList.toggle('hidden', manualCount === 0);
+    if (manualCount > 0) {
+      document.getElementById('manual-review-banner-text').textContent =
+        `⚠️ ${manualCount} review${manualCount>1?'s need':'needs'} manual review.`;
+    }
+  }
+
+  const filtered = state.reviewsData.filter(item => {
+    const r = item.review;
+    if (!r) return false;
+    if (activeReviewFilter==='25') return r.sub_total_payout >= 25;
+    if (activeReviewFilter==='5') return r.sub_total_payout > 0 && r.sub_total_payout < 25;
+    if (activeReviewFilter==='low') return r.extraction_confidence==='low' || r.needs_manual_review;
+    if (activeReviewFilter==='contenders') return r.is_best_contender;
+    return true;
+  });
+  if (!filtered.length) { grid.innerHTML = '<div class="col-span-2 text-center text-slate-400 py-8">No reviews match this filter.</div>'; return; }
+  grid.innerHTML = filtered.map(item => {
+    const r = item.review || {};
+    const payout = r.sub_total_payout || 0;
+    const isManual = !!r.needs_manual_review;
+    const pb = payout>=100?'bg-yellow-100 text-yellow-800 border border-yellow-200':payout>=25?'bg-emerald-100 text-emerald-700':payout>0?'bg-slate-100 text-slate-600':'bg-slate-50 text-slate-400';
+    const platform = r.platform||'Unknown';
+    const pl = platform==='Google'?'bg-blue-100 text-blue-700':platform==='Yelp'?'bg-red-100 text-red-700':'bg-slate-100 text-slate-600';
+    const idx = state.reviewsData.indexOf(item);
+    const rid = `${state.reviewsMonth.replace(' ','_')}:${idx}`;
+    const borderClass = isManual ? 'border-amber-300 bg-amber-50' : 'border-slate-100 bg-white';
+    return `<div class="rounded-xl shadow-sm border p-5 ${borderClass}">
+      <div class="flex items-start justify-between mb-2">
+        <div><div class="font-semibold text-slate-800">${item.staff_name||r.staff_id||'Unknown'}</div><div class="text-slate-400 text-xs">${r.facility_mentioned||''}</div></div>
+        <div class="flex items-center gap-2">${r.is_best_contender?'<span class="text-lg">🏆</span>':''}${isManual?'<span class="text-lg" title="Needs manual review">⚠️</span>':''}<span class="px-2 py-0.5 rounded-full text-xs font-semibold ${pb}">$${payout.toFixed(0)}</span></div>
+      </div>
+      <div class="flex items-center gap-2 mb-2"><span class="text-slate-700 text-sm font-medium">${r.reviewer_name||'Unknown'}</span><span class="px-1.5 py-0.5 rounded text-xs font-medium ${pl}">${platform}</span></div>
+      <div class="flex items-center gap-1 mb-2">${renderStars(r.star_rating||0)}</div>
+      <p class="text-slate-600 text-sm leading-relaxed mb-2 line-clamp-3">${(r.review_text||'(no text)').slice(0,200)}</p>
+      ${isManual?`<div class="text-amber-600 text-xs mb-2 font-medium">⚠️ Low confidence — edit to verify, then it will be included in commit</div>`:''}
+      ${r.extraction_notes&&!isManual?`<div class="text-slate-400 text-xs mb-2 italic">${r.extraction_notes.slice(0,120)}</div>`:''}
+      <div class="flex items-center justify-between mt-2 pt-2 border-t border-slate-50">
+        <div class="text-slate-400 text-xs">${r.review_date?new Date(r.review_date).toLocaleDateString():''}</div>
+        <button onclick="openEditReview('${rid}',${idx})" class="text-teal-600 hover:text-teal-700 text-xs font-medium">Edit${isManual?' & Verify':''}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function openEditReview(rid, idx) {
+  const item = state.reviewsData[idx]; if (!item) return;
+  const r = item.review||{};
+  document.getElementById('edit-review-id').value = rid;
+  document.getElementById('edit-review-name').value = r.reviewer_name||'';
+  document.getElementById('edit-review-stars').value = r.star_rating||5;
+  document.getElementById('edit-review-text').value = r.review_text||'';
+  document.getElementById('edit-review-platform').value = r.platform||'Google';
+  openModal('modal-edit-review');
+}
+async function saveReviewEdit() {
+  const rid = document.getElementById('edit-review-id').value;
+  try {
+    await api('/api/reviews/' + encodeURIComponent(rid), { method:'PUT', body: JSON.stringify({
+      reviewer_name: document.getElementById('edit-review-name').value,
+      star_rating: parseInt(document.getElementById('edit-review-stars').value),
+      review_text: document.getElementById('edit-review-text').value,
+      platform: document.getElementById('edit-review-platform').value,
+    })});
+    closeModal('modal-edit-review'); toast('Review updated','success'); await loadReviews();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+
+// ─── BEST REVIEW ──────────────────────────────────────────────────────────────
+async function loadBestReview() {
+  const month = document.getElementById('best-review-month-select').value; if (!month) return;
+  state.bestReviewMonth = month;
+  document.getElementById('best-review-subtitle').textContent = `AI-selected winner for ${month}`;
+  document.getElementById('best-review-cards').innerHTML = '<div class="col-span-3 text-center text-slate-400 py-8">Loading...</div>';
+  try {
+    const data = await api('/api/best-review/'+encodeURIComponent(month));
+    state.bestReviewData = data;
+    renderBestReview();
+  } catch(e) {
+    document.getElementById('best-review-cards').innerHTML = '<div class="col-span-3 text-center text-slate-400 py-12"><div class="text-4xl mb-3">🏆</div><div class="font-medium text-slate-500">No best review data for this month.</div><div class="text-sm mt-1">Run the automation first, then come back here.</div></div>';
+  }
+}
+function renderBestReview() {
+  const el = document.getElementById('best-review-cards');
+  const d = state.bestReviewData;
+  if (!d || !d.winner) {
+    const hasCandidates = d && d.candidates && d.candidates.length;
+    el.innerHTML = hasCandidates
+      ? '<div class="col-span-3 text-center text-slate-400 py-12">Reviews found but no AI result yet. Re-run automation to generate AI selection.</div>'
+      : '<div class="col-span-3 text-center text-slate-400 py-12">No candidates found. Run automation first.</div>';
+    return;
+  }
+  const w = d.winner;
+  const isAI = (d.selected_by||'').startsWith('claude');
+  const selectedByBadge = isAI
+    ? `<span class="bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full text-xs font-medium">🤖 Selected by Claude AI</span>`
+    : `<span class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full text-xs font-medium">📊 Selected by scoring</span>`;
+  const sb = d.score_breakdown || {};
+  const scoreCriteria = [
+    ['Authenticity & Impact', sb.authenticity],
+    ['Staff Recognition', sb.staff_recognition],
+    ['Emotional Resonance', sb.emotional_resonance],
+    ['Detail & Specificity', sb.specificity],
+    ['Length Bonus', sb.length_bonus],
+  ];
+  const scoreHtml = scoreCriteria.map(([label, val]) => {
+    const pct = (val !== undefined && val !== null) ? (val / 10 * 100) : 0;
+    const display = (val !== undefined && val !== null) ? `${val}/10` : '—';
+    return `<div><div class="flex justify-between text-xs text-slate-500 mb-0.5"><span>${label}</span><span>${display}</span></div><div class="bg-slate-100 rounded-full h-1.5 overflow-hidden"><div class="h-1.5 bg-purple-500 rounded-full" style="width:${pct}%"></div></div></div>`;
+  }).join('');
+  const winnerCard = `
+    <div class="col-span-3 bg-white rounded-xl shadow-sm border-2 border-yellow-400 ring-2 ring-yellow-100 p-6">
+      <div class="flex items-start justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">👑</span>
+          <div>
+            <div class="font-bold text-xl text-slate-900">${w.staff_id}</div>
+            <div class="text-slate-500 text-sm">by ${w.reviewer_name} · ${w.platform||''}</div>
+          </div>
+        </div>
+        <div class="flex flex-col items-end gap-2">
+          ${selectedByBadge}
+          <span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-xs font-medium">✅ $100 written to sheet</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 mb-3">${renderStars(w.star_rating||0)}</div>
+      <p class="text-slate-700 text-sm leading-relaxed mb-4 italic bg-slate-50 rounded-lg p-3">"${w.review_text||'(no text)'}"</p>
+      ${d.winner_reason ? `<div class="mb-4"><div class="text-xs font-semibold text-purple-700 uppercase tracking-wide mb-1">Why Claude picked this:</div><div class="border-l-4 border-purple-300 pl-3 text-slate-600 text-sm italic">${d.winner_reason}</div></div>` : ''}
+      ${Object.keys(sb).length ? `<div class="space-y-1.5 mb-4">${scoreHtml}</div>` : ''}
+      <div class="flex justify-end">
+        <button onclick="openOverrideWinner()" class="border border-slate-300 text-slate-500 hover:bg-slate-50 py-2 px-4 rounded-xl font-medium text-sm">Override Winner</button>
+      </div>
+    </div>`;
+  let extraCards = '';
+  if (d.runner_up || (d.honorable_mentions && d.honorable_mentions.length)) {
+    let ruHtml = '';
+    if (d.runner_up) {
+      const ru = d.runner_up;
+      ruHtml = `<div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col"><div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Runner-up</div><div class="font-bold text-slate-900">${ru.staff_id}</div><div class="text-slate-500 text-sm mb-2">by ${ru.reviewer_name}</div><div class="flex items-center gap-1 mb-2">${renderStars(ru.star_rating||0)}</div><p class="text-slate-500 text-xs italic flex-1">"${(ru.review_text||'').slice(0,120)}${(ru.review_text||'').length>120?'...':''}"</p></div>`;
+    }
+    let hmHtml = '';
+    if (d.honorable_mentions && d.honorable_mentions.length) {
+      const names = d.honorable_mentions.map(r => r.staff_id).join(', ');
+      hmHtml = `<div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col"><div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Honorable Mentions</div><div class="text-slate-600 text-sm">${names}</div></div>`;
+    }
+    extraCards = `<div class="col-span-3 grid grid-cols-2 gap-4 mt-4">${ruHtml}${hmHtml}</div>`;
+  }
+  el.innerHTML = winnerCard + extraCards;
+}
+function openOverrideWinner() {
+  const d = state.bestReviewData;
+  const candidates = (d && d.candidates) || [];
+  const sel = document.getElementById('override-candidates-dropdown');
+  sel.innerHTML = candidates.map(c =>
+    `<option value="${encodeURIComponent(c.reviewer_name)}|${encodeURIComponent(c.staff_id)}">${c.staff_id} — reviewed by ${c.reviewer_name}</option>`
+  ).join('');
+  document.getElementById('override-reason').value = '';
+  openModal('modal-override-best');
+}
+async function executeOverrideWinner() {
+  const sel = document.getElementById('override-candidates-dropdown');
+  const reason = document.getElementById('override-reason').value;
+  if (!sel.value) { toast('Select a winner first', 'error'); return; }
+  const [encodedReviewer, encodedStaff] = sel.value.split('|');
+  const reviewerName = decodeURIComponent(encodedReviewer);
+  const staffId = decodeURIComponent(encodedStaff);
+  closeModal('modal-override-best');
+  try {
+    await api('/api/best-review/override', { method:'POST', body: JSON.stringify({ month:state.bestReviewMonth, staff_id:staffId, reviewer_name:reviewerName, reason }) });
+    toast('Winner overridden! $100 written and email sent.','success');
+    loadBestReview();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+
+// ─── STAFF ────────────────────────────────────────────────────────────────────
+async function loadStaff() {
+  try {
+    const data = await api('/api/staff');
+    state.staffData = data.staff||[];
+    const stats = data.stats||{};
+
+    document.getElementById('staff-stats-cards').innerHTML = [
+      { label:'Total Staff', value:stats.total||0, color:'text-slate-800' },
+      { label:'With Phone', value:stats.with_phone||0, color:'text-emerald-600' },
+      { label:'With Sheet', value:stats.with_sheet||0, color:'text-teal-600' },
+      { label:'Missing Data', value:stats.missing_data||0, color:'text-amber-600' },
+    ].map(c=>`<div class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 text-center"><div class="text-2xl font-bold ${c.color}">${c.value}</div><div class="text-slate-500 text-sm mt-1">${c.label}</div></div>`).join('');
+
+    // Missing data banner
+    const missing = (stats.missing_data||0);
+    const banner = document.getElementById('missing-data-banner');
+    if (missing > 0) {
+      banner.classList.remove('hidden');
+      document.getElementById('missing-data-text').textContent = `⚠️ ${missing} staff member${missing>1?'s are':' is'} missing phone numbers or sheet IDs.`;
+    } else {
+      banner.classList.add('hidden');
+    }
+
+    // Facility filter
+    const facilities = [...new Set(state.staffData.map(s=>s.facility).filter(Boolean))].sort();
+    const facFilter = document.getElementById('staff-facility-filter');
+    facFilter.innerHTML = '<option value="">All Facilities</option>';
+    facilities.forEach(f => { const o=document.createElement('option'); o.value=f; o.textContent=f; facFilter.appendChild(o); });
+
+    // Assign-number select
+    const asel = document.getElementById('assign-number-staff-select');
+    asel.innerHTML = '<option value="">— Select staff —</option>';
+    state.staffData.forEach(s => { const o=document.createElement('option'); o.value=s.name; o.textContent=s.name; asel.appendChild(o); });
+
+    filterStaff();
+  } catch(e) { toast('Failed to load staff: '+e.message,'error'); }
+}
+
+function setStaffFilter(mode) {
+  state.staffFilterMode = mode;
+  document.getElementById('missing-filter-btn').classList.toggle('hidden', mode==='missing');
+  document.getElementById('all-filter-btn').classList.toggle('hidden', mode!=='missing');
+  filterStaff();
+}
+
+function filterStaff() {
+  const search = document.getElementById('staff-search').value.toLowerCase();
+  const facility = document.getElementById('staff-facility-filter').value;
+  let filtered = state.staffData.filter(s => {
+    if (state.staffFilterMode === 'missing') {
+      const hasMissing = !s.phone_numbers?.length || !s.individual_sheet_id;
+      if (!hasMissing) return false;
+    }
+    return (!search || s.name.toLowerCase().includes(search)) &&
+           (!facility || s.facility === facility);
+  });
+  renderStaffTable(filtered);
+}
+
+function renderStaffTable(staff) {
+  const tbody = document.getElementById('staff-table-body');
+  if (!staff.length) { tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">No staff found</td></tr>'; return; }
+  tbody.innerHTML = staff.map(s => {
+    const hasPhone = s.phone_numbers?.length > 0;
+    const hasSheet = !!s.individual_sheet_id;
+    const isActive = s.status === 'active';
+    let dotColor, statusText, tooltipText;
+    if (!isActive) { dotColor='text-slate-400'; statusText='Inactive'; tooltipText='Inactive'; }
+    else if (hasPhone && hasSheet) { dotColor='text-emerald-500'; statusText='Complete'; tooltipText='Has phone & sheet'; }
+    else {
+      dotColor='text-amber-500'; statusText='Incomplete';
+      tooltipText = !hasPhone && !hasSheet ? 'Missing phone & sheet' : !hasPhone ? 'Missing phone number' : 'Missing sheet ID';
+    }
+    const phone = hasPhone ? s.phone_numbers[0] : '—';
+    const sheetLink = s.individual_sheet_url
+      ? `<a href="${s.individual_sheet_url}" target="_blank" class="text-teal-600 hover:underline text-xs">Open ↗</a>`
+      : '<span class="text-slate-300 text-xs">No sheet</span>';
+    const checked = state.selectedStaff.has(s.name);
+    return `<tr class="border-t border-slate-100">
+      <td class="px-4 py-3 w-8"><input type="checkbox" ${checked?'checked':''} onchange="toggleStaffRow('${s.name.replace(/'/g,"\\'")}', this)" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" /></td>
+      <td class="px-4 py-3"><div class="font-medium text-slate-800">${s.name}</div></td>
+      <td class="px-4 py-3 text-slate-600 text-sm">${s.facility||'—'}</td>
+      <td class="px-4 py-3 text-slate-600 text-sm font-mono text-xs">${phone}</td>
+      <td class="px-4 py-3">${sheetLink}</td>
+      <td class="px-4 py-3">
+        <span class="${dotColor} text-sm" data-tooltip="${tooltipText}">● ${statusText}</span>
+      </td>
+      <td class="px-4 py-3 flex items-center gap-3">
+        <button onclick="openEditStaffModal('${s.name.replace(/'/g,"\\'")}','${(s.phone_numbers||[]).join(',').replace(/'/g,"\\'")}','${(s.individual_sheet_url||'').replace(/'/g,"\\'")}','${s.status||'active'}')" class="text-teal-600 hover:text-teal-700 text-xs font-medium">Edit</button>
+        <button onclick="openDeleteStaffModal('${s.name.replace(/'/g,"\\'")}') " class="text-red-500 hover:text-red-700 text-xs font-medium">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function toggleStaffRow(name, cb) {
+  if (cb.checked) state.selectedStaff.add(name); else state.selectedStaff.delete(name);
+  updateBulkBar();
+}
+function toggleSelectAll(cb) {
+  const rows = document.querySelectorAll('#staff-table-body input[type=checkbox]');
+  rows.forEach(r => { r.checked = cb.checked; const n = r.closest('tr')?.querySelector('td:nth-child(2)')?.textContent?.trim(); if (n) { if(cb.checked) state.selectedStaff.add(n); else state.selectedStaff.delete(n); } });
+  updateBulkBar();
+}
+function updateBulkBar() {
+  const count = state.selectedStaff.size;
+  const bar = document.getElementById('bulk-action-bar');
+  bar.classList.toggle('hidden', count === 0);
+  document.getElementById('selected-count-label').textContent = `${count} staff selected`;
+}
+
+// Staff CRUD
+function openAddStaffModal() { openModal('modal-add-staff'); }
+async function saveNewStaff() {
+  const name = document.getElementById('new-staff-name').value.trim();
+  const facility = document.getElementById('new-staff-facility').value.trim();
+  if (!name||!facility) { toast('Name and facility required','error'); return; }
+  const btn = document.querySelector('#modal-add-staff button[onclick="saveNewStaff()"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
+  try {
+    const data = await api('/api/staff/onboard', { method:'POST', body: JSON.stringify({
+      name, facility,
+      phone: document.getElementById('new-staff-phone').value.trim()||null,
+      sheet_url: document.getElementById('new-staff-sheet').value.trim()||null,
+    })});
+    closeModal('modal-add-staff');
+    const msg = data.sheet_created
+      ? `${name} added ✅ — new payout sheet created`
+      : `${name} added ✅ — link sheet ID in Staff Registry to enable writes`;
+    toast(msg, 'success');
+    ['new-staff-name','new-staff-facility','new-staff-phone','new-staff-sheet'].forEach(id => document.getElementById(id).value='');
+    await loadStaff();
+  } catch(e) {
+    toast('Error: '+e.message,'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Add Staff'; }
+  }
+}
+function openEditStaffModal(name, phones, sheetUrl, status) {
+  document.getElementById('edit-staff-name-key').value = name;
+  document.getElementById('edit-staff-name-display').textContent = name;
+  document.getElementById('edit-staff-phone').value = phones.split(',')[0]||'';
+  document.getElementById('edit-staff-sheet').value = sheetUrl||'';
+  document.getElementById('edit-staff-status').value = status||'active';
+  openModal('modal-edit-staff');
+}
+async function saveEditStaff() {
+  const name = document.getElementById('edit-staff-name-key').value;
+  try {
+    await api('/api/staff/'+encodeURIComponent(name), { method:'PUT', body: JSON.stringify({ phone: document.getElementById('edit-staff-phone').value.trim()||null, sheet_url: document.getElementById('edit-staff-sheet').value.trim()||null, status: document.getElementById('edit-staff-status').value }) });
+    closeModal('modal-edit-staff'); toast('Staff updated!','success'); await loadStaff();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+function openDeleteStaffModal(name) {
+  state.pendingDeleteName = name;
+  document.getElementById('delete-staff-name-display').textContent = name;
+  openModal('modal-delete-staff');
+}
+async function executeDeleteStaff() {
+  closeModal('modal-delete-staff');
+  try {
+    await api('/api/staff/'+encodeURIComponent(state.pendingDeleteName), { method:'DELETE' });
+    toast(`${state.pendingDeleteName} removed`, 'success');
+    state.selectedStaff.delete(state.pendingDeleteName);
+    await loadStaff();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+async function bulkSetStatus(status) {
+  if (!state.selectedStaff.size) return;
+  try {
+    const data = await api('/api/staff/bulk/status', { method:'POST', body: JSON.stringify({ names:[...state.selectedStaff], status }) });
+    toast(`${data.count} staff marked ${status}`,'success');
+    state.selectedStaff.clear(); await loadStaff();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+function openBulkDeleteModal() {
+  const names = [...state.selectedStaff];
+  document.getElementById('bulk-delete-names').innerHTML = names.map(n=>`<div class="text-sm text-slate-700 py-1 border-b border-slate-100 last:border-0">${n}</div>`).join('');
+  openModal('modal-bulk-delete');
+}
+async function executeBulkDelete() {
+  closeModal('modal-bulk-delete');
+  try {
+    const data = await api('/api/staff/bulk/delete', { method:'POST', body: JSON.stringify({ names:[...state.selectedStaff] }) });
+    toast(`${data.count} staff deleted`,'success');
+    state.selectedStaff.clear(); await loadStaff();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+function openAssignNumberModal(phone) {
+  state.pendingAssignPhone = phone;
+  document.getElementById('assign-number-phone-label').textContent = `Assign ${phone} to a staff member`;
+  openModal('modal-assign-number');
+}
+async function saveAssignNumber() {
+  const n = document.getElementById('assign-number-staff-select').value;
+  if (!n) { toast('Select a staff member','error'); return; }
+  try {
+    await api('/api/staff/assign-number', { method:'POST', body: JSON.stringify({ phone:state.pendingAssignPhone, staff_name:n }) });
+    closeModal('modal-assign-number'); toast('Number assigned!','success');
+    await loadStaff(); await loadUnmatched();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+
+// ─── LOGS ─────────────────────────────────────────────────────────────────────
+async function loadLogs() {
+  try {
+    const data = await api('/api/logs');
+    const runs = data.runs||[];
+    const tbody = document.getElementById('logs-table-body');
+    if (!runs.length) { tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">No runs yet</td></tr>'; return; }
+    tbody.innerHTML = runs.map(r => {
+      const date = r.started_at ? new Date(r.started_at).toLocaleDateString() : '—';
+      const mc = r.dry_run?'bg-blue-100 text-blue-700':'bg-emerald-100 text-emerald-700';
+      const sc = r.status==='completed'?'bg-emerald-100 text-emerald-700':'bg-red-100 text-red-700';
+      return `<tr class="border-t border-slate-100 cursor-pointer hover:bg-slate-50" onclick="openLogDetail('${r.run_id}')">
+        <td class="px-4 py-3 text-slate-600 text-sm">${date}</td>
+        <td class="px-4 py-3 font-medium text-slate-800">${r.month||'—'}</td>
+        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${mc}">${r.dry_run?'Dry Run':'Live Run'}</span></td>
+        <td class="px-4 py-3 text-slate-600">${r.messages_fetched??'—'}</td>
+        <td class="px-4 py-3 text-slate-600">${r.reviews_extracted??'—'}</td>
+        <td class="px-4 py-3 font-medium text-teal-600">${r.total_payout!=null?'$'+Number(r.total_payout).toFixed(2):'—'}</td>
+        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${sc}">${r.status||'—'}</span></td>
+        <td class="px-4 py-3 text-teal-600 text-xs">View →</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { document.getElementById('logs-table-body').innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-red-400">Error: ${e.message}</td></tr>`; }
+}
+async function openLogDetail(runId) {
+  try {
+    const data = await api('/api/logs/'+runId);
+    const r = data.run;
+    document.getElementById('log-detail-title').textContent = `Run ${runId} — ${r?.month||''}`;
+    document.getElementById('log-detail-body').innerHTML = r ? `
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        ${[['Started',r.started_at?new Date(r.started_at).toLocaleString():'—'],['Completed',r.completed_at?new Date(r.completed_at).toLocaleString():'—'],['Mode',r.dry_run?'Dry Run':'Live Run'],['Status',r.status||'—'],['Messages',r.messages_fetched??'—'],['Reviews',r.reviews_extracted??'—'],['Matched Staff',r.matched_staff??'—'],['Payout','$'+Number(r.total_payout||0).toFixed(2)]].map(([l,v])=>`<div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">${l}</div><div class="font-medium text-slate-700">${v}</div></div>`).join('')}
+      </div>
+      ${(r.staff_with_reviews||[]).length?`<div class="mb-4"><div class="text-sm font-semibold text-slate-700 mb-2">Staff With Reviews</div><div class="flex flex-wrap gap-2">${(r.staff_with_reviews||[]).map(n=>`<span class="px-2 py-1 bg-teal-50 text-teal-700 text-xs rounded-full">${n}</span>`).join('')}</div></div>`:''}
+      ${(r.errors||[]).length?`<div class="bg-red-50 rounded-lg p-3"><div class="text-sm font-semibold text-red-700 mb-2">Errors (${r.errors.length})</div>${r.errors.map(e=>`<div class="text-red-600 text-xs font-mono mb-1">${typeof e==='string'?e:JSON.stringify(e)}</div>`).join('')}</div>`:''}
+    ` : '<div class="text-slate-400">Run not found</div>';
+    openModal('modal-log-detail');
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+async function loadUnmatched() {
+  try {
+    const data = await api('/api/logs/unmatched');
+    const panel = document.getElementById('unmatched-senders-panel');
+    const u = data.unmatched||[];
+    if (!u.length) { panel.innerHTML = '<div class="px-6 py-4 text-slate-400 text-sm">No unmatched senders.</div>'; return; }
+    panel.innerHTML = `<table class="w-full text-sm"><thead class="bg-slate-50 border-b border-slate-100"><tr><th class="px-4 py-3 text-left font-semibold text-slate-700">Phone</th><th class="px-4 py-3 text-left font-semibold text-slate-700">Month</th><th class="px-4 py-3 text-left font-semibold text-slate-700">Received</th><th class="px-4 py-3 text-left font-semibold text-slate-700">Action</th></tr></thead><tbody>${
+      u.map(x=>`<tr class="border-t border-slate-100"><td class="px-4 py-3 font-mono text-slate-800">${x.phone||'—'}</td><td class="px-4 py-3 text-slate-600">${x.month||'—'}</td><td class="px-4 py-3 text-slate-500 text-xs">${x.received_at?new Date(x.received_at).toLocaleString():'—'}</td><td class="px-4 py-3"><button onclick="openAssignNumberModal('${x.phone}')" class="text-teal-600 hover:text-teal-700 text-xs font-medium">Assign to Staff</button></td></tr>`).join('')
+    }</tbody></table>`;
+  } catch(e) { document.getElementById('unmatched-senders-panel').innerHTML = `<div class="px-6 py-4 text-red-400 text-sm">Error: ${e.message}</div>`; }
+}
+
+// ─── SETTINGS ─────────────────────────────────────────────────────────────────
+async function loadSettings() {
+  try {
+    const s = await api('/api/settings');
+    document.getElementById('setting-payout-25').value = s.payout_25||25;
+    document.getElementById('setting-payout-5').value = s.payout_5||5;
+    document.getElementById('setting-payout-bonus').value = s.payout_bonus||100;
+    document.getElementById('setting-max-reviews').value = s.max_reviews_per_month||15;
+    document.getElementById('setting-email').value = s.best_review_email||'';
+    document.getElementById('display-master-sheet').textContent = s.master_sheet_id||'';
+    document.getElementById('master-sheet-link').href = s.master_sheet_id ? `https://docs.google.com/spreadsheets/d/${s.master_sheet_id}` : '#';
+    document.getElementById('display-sandbox-sheet').textContent = s.sandbox_sheet_id||'';
+    document.getElementById('sandbox-sheet-link').href = s.sandbox_sheet_id ? `https://docs.google.com/spreadsheets/d/${s.sandbox_sheet_id}` : '#';
+    document.getElementById('next-run-date').textContent = s.next_scheduled_run||'—';
+  } catch {}
+}
+function updateSettingsPage() {
+  const on = state.sandbox;
+  const btn = document.getElementById('settings-sandbox-toggle');
+  if (btn) {
+    btn.className = `relative inline-flex h-5 w-9 items-center rounded-full ${on?'bg-teal-600':'bg-slate-600'} transition-colors focus:outline-none`;
+    document.getElementById('settings-sandbox-dot').className = `${on?'translate-x-5':'translate-x-1'} inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform`;
+    document.getElementById('settings-sandbox-label').textContent = on ? 'Sandbox active (test mode)' : 'Live mode';
+  }
+}
+async function savePayoutSettings() {
+  try {
+    await api('/api/settings', { method:'PUT', body: JSON.stringify({
+      payout_25: parseFloat(document.getElementById('setting-payout-25').value),
+      payout_5: parseFloat(document.getElementById('setting-payout-5').value),
+      payout_bonus: parseFloat(document.getElementById('setting-payout-bonus').value),
+      max_reviews_per_month: parseInt(document.getElementById('setting-max-reviews').value),
+    })});
+    toast('Payout rules saved!','success');
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+async function saveNotifSettings() {
+  try {
+    await api('/api/settings', { method:'PUT', body: JSON.stringify({ best_review_email: document.getElementById('setting-email').value }) });
+    toast('Notification settings saved!','success');
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+</script>
+</body>
+</html>

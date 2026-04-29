@@ -1,0 +1,303 @@
+from __future__ import annotations
+
+import shutil
+import uuid
+from datetime import datetime
+
+import anthropic
+from googleapiclient.discovery import Resource
+from loguru import logger
+
+from src.clients import gmail_client, sheets_client
+from src.clients.anthropic_client import build_client
+from src.config import Config, load_config
+from src.flows import best_review
+from src.api.routes.settings import _load as _load_settings
+from src.models import AuditLogEntry, MessageType, MonthlyRunReport, ProcessedMessage, ReviewEntry
+from src.processors import classifier, facility_validator, qualifier
+from src.processors import vision_extractor, text_extractor
+from src.registry.staff_registry import StaffRegistry
+from src.utils.date_utils import format_sheet_date, gmail_date_format, month_tab_name, parse_month_range
+from src.utils.logger import AuditLogger, configure_logger
+from src.writers import sheets_writer
+
+
+def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
+    config = load_config()
+    if dry_run is not None:
+        config = _override_dry_run(config, dry_run)
+
+    configure_logger(config.log_level)
+    logger.info(f"Starting monthly run: month={month} dry_run={config.dry_run}")
+
+    run_id = str(uuid.uuid4())[:8]
+    report = MonthlyRunReport(
+        run_id=run_id,
+        month=month,
+        started_at=datetime.utcnow(),
+    )
+
+    creds = _load_credentials(config)
+    gmail_svc = gmail_client.build_service(creds)
+    sheets_svc = sheets_client.build_service(creds)
+
+    from src.clients import drive_client
+    drive_svc = drive_client.build_service(creds)
+
+    anthropic_client = build_client(config.anthropic_api_key)
+    logger.debug(f"DEBUG: Primary model in flow: {config.anthropic_model_primary}")
+    registry = StaffRegistry(config.staff_registry_path)
+    msg_classifier = classifier.MessageClassifier(config.spam_patterns_path)
+
+    audit = AuditLogger(sheets_svc, config.audit_log_sheet_id, run_id)
+
+    start_date, end_date = parse_month_range(month)
+    start_str = gmail_date_format(start_date)
+    end_str = gmail_date_format(end_date)
+
+    settings = _load_settings()
+    sandbox_mode: bool = settings.get("sandbox_mode", False)
+    sandbox_sheet_id: str = config.sandbox_sheet_id
+
+    all_reviews: list[ReviewEntry] = []
+    monthly_counts: dict[str, int] = {}
+
+    try:
+        for raw_msg in gmail_client.iter_voice_messages(gmail_svc, start_str, end_str):
+            report.total_messages_fetched += 1
+            processed = _process_message(
+                raw_msg=raw_msg,
+                gmail_svc=gmail_svc,
+                sheets_svc=sheets_svc,
+                drive_svc=drive_svc,
+                anthropic_client=anthropic_client,
+                registry=registry,
+                msg_classifier=msg_classifier,
+                config=config,
+                run_id=run_id,
+                monthly_counts=monthly_counts,
+                report=report,
+                audit=audit,
+                dry_run=config.dry_run,
+            )
+
+            if processed is None:
+                continue
+
+            report.total_messages_processed += 1
+
+            for review in processed.reviews_extracted:
+                all_reviews.append(review)
+                if processed.staff_member:
+                    staff = processed.staff_member
+                    sheets_writer.write_review(
+                        sheets_svc, review, staff,
+                        dry_run=config.dry_run,
+                        sandbox_mode=sandbox_mode,
+                        sandbox_sheet_id=sandbox_sheet_id,
+                    )
+                    if staff.name not in report.staff_with_reviews:
+                        report.staff_with_reviews.append(staff.name)
+
+        report.total_reviews_extracted = len(all_reviews)
+        report.total_qualifying_reviews = sum(1 for r in all_reviews if r.sub_total_payout > 0)
+        report.total_payout_amount = sum(r.sub_total_payout for r in all_reviews)
+        report.all_reviews = all_reviews
+
+        candidates = best_review.select_candidates(all_reviews)
+        report.best_review_candidates = candidates
+
+        br_result = best_review.select_best_review_with_ai(
+            all_reviews, anthropic_client, model=config.best_review_model
+        )
+        if br_result:
+            report.best_review_winner = br_result.winner
+            report.best_review_result = br_result.to_dict()
+            winner_staff = registry.find_by_name(br_result.winner.staff_id)
+            winner_sheet_id = winner_staff.individual_sheet_id if winner_staff else ""
+            best_review.apply_winner(
+                sheets_svc, br_result.winner, winner_sheet_id, month, dry_run=config.dry_run
+            )
+            best_review.send_notification_email(
+                gmail_svc, br_result, month, config,
+                total_payout=report.total_payout_amount,
+                total_reviews=report.total_reviews_extracted,
+            )
+
+    except Exception as exc:
+        logger.exception(f"Monthly run failed: {exc}")
+        report.errors.append({"type": "fatal", "message": str(exc)})
+        raise
+    finally:
+        report.completed_at = datetime.utcnow()
+        audit.flush()
+        _cleanup_temp(config)
+
+    logger.info(
+        f"Monthly run complete: month={month} reviews={report.total_reviews_extracted} "
+        f"payout=${report.total_payout_amount:.2f} errors={len(report.errors)}"
+    )
+    return report
+
+
+def _process_message(
+    raw_msg: dict,
+    gmail_svc: Resource,
+    sheets_svc: Resource,
+    drive_svc: Resource,
+    anthropic_client: anthropic.Anthropic,
+    registry: StaffRegistry,
+    msg_classifier: classifier.MessageClassifier,
+    config: Config,
+    run_id: str,
+    monthly_counts: dict[str, int],
+    report: MonthlyRunReport,
+    audit: AuditLogger,
+    dry_run: bool,
+) -> ProcessedMessage | None:
+    msg_id = raw_msg["id"]
+    received_at = gmail_client.parse_received_at(raw_msg)
+    body_text, attachments = gmail_client.extract_body_and_attachments(raw_msg)
+
+    sender_phone = gmail_client.parse_sender_phone(raw_msg)
+    if not sender_phone:
+        logger.debug(f"Could not parse sender phone from message {msg_id}")
+        return None
+
+    is_known = registry.is_known_phone(sender_phone)
+    msg_type = msg_classifier.classify(body_text, bool(attachments), sender_phone, is_known)
+
+    if msg_type == MessageType.SPAM:
+        report.total_spam_filtered += 1
+        logger.debug(f"Spam filtered: {sender_phone}")
+        return None
+
+    if msg_type == MessageType.NOISE:
+        report.total_noise_filtered += 1
+        logger.debug(f"Noise filtered: {sender_phone}")
+        return None
+
+    if msg_type == MessageType.ONBOARDING:
+        logger.info(f"unmatched_sender: {sender_phone} — not in registry, logging and skipping")
+        audit.log(AuditLogEntry(
+            run_id=run_id,
+            action="unmatched_sender",
+            staff_name="UNKNOWN",
+            detail={"phone": sender_phone, "msg_id": msg_id},
+            source_message_id=msg_id,
+            status="warning",
+        ))
+        report.unmatched_senders.append({
+            "phone": sender_phone,
+            "msg_id": msg_id,
+            "received_at": received_at.isoformat(),
+        })
+        return None
+
+    staff = registry.find_by_phone(sender_phone)
+    if not staff:
+        logger.warning(f"Known phone {sender_phone} not found in registry — skipping")
+        return None
+
+    processed = ProcessedMessage(
+        gmail_message_id=msg_id,
+        sender_phone=sender_phone,
+        received_at=received_at,
+        message_type=msg_type,
+        staff_member=staff,
+    )
+
+    staff_count = monthly_counts.get(staff.name, 0)
+
+    if msg_type == MessageType.IMAGE_REVIEW:
+        for att_meta in attachments[:config.max_attachments_per_message]:
+            try:
+                att_bytes = gmail_client.download_attachment(gmail_svc, msg_id, att_meta["attachment_id"])
+            except Exception as exc:
+                logger.error(f"Failed to download attachment {att_meta['attachment_id']}: {exc}")
+                continue
+
+            reviews = vision_extractor.extract(
+                image_bytes=att_bytes,
+                client=anthropic_client,
+                config=config,
+                received_at=received_at,
+                staff_id=staff.name,
+                run_id=run_id,
+                source_message_id=msg_id,
+                source_attachment_id=att_meta["attachment_id"],
+            )
+
+            for review in reviews:
+                fv = facility_validator.validate(review.facility_mentioned, staff.facility)
+                if not fv.match and fv.note:
+                    logger.debug(f"Facility mismatch for {staff.name}: {fv.note}")
+                review = review.model_copy(update={"facility_match": fv.match})
+                review = qualifier.qualify(review, staff_count)
+                if review.sub_total_payout > 0:
+                    staff_count += 1
+                monthly_counts[staff.name] = staff_count
+                processed.reviews_extracted.append(review)
+
+    elif msg_type == MessageType.TEXT_REVIEW:
+        review = text_extractor.extract(
+            body=body_text,
+            client=anthropic_client,
+            config=config,
+            received_at=received_at,
+            staff_id=staff.name,
+            run_id=run_id,
+            source_message_id=msg_id,
+        )
+        if review:
+            review = qualifier.qualify(review, staff_count)
+            if review.sub_total_payout > 0:
+                staff_count += 1
+            monthly_counts[staff.name] = staff_count
+            processed.reviews_extracted.append(review)
+
+    audit.log(AuditLogEntry(
+        run_id=run_id,
+        action="message_processed",
+        staff_name=staff.name,
+        detail={
+            "msg_type": msg_type.value,
+            "reviews": len(processed.reviews_extracted),
+            "payout": sum(r.sub_total_payout for r in processed.reviews_extracted),
+        },
+        source_message_id=msg_id,
+        status="success" if not processed.error else "error",
+    ))
+
+    return processed
+
+
+def _load_credentials(config: Config):
+    import google.auth.exceptions
+    from google.oauth2.credentials import Credentials
+    from google.auth.transport.requests import Request
+    creds = Credentials.from_authorized_user_file(str(config.google_credentials_path))
+    if creds.expired and creds.refresh_token:
+        try:
+            creds.refresh(Request())
+        except google.auth.exceptions.TransportError as exc:
+            logger.error(f"Token refresh failed (network error / HTTP 503): {exc}")
+            raise
+        except google.auth.exceptions.RefreshError as exc:
+            logger.error(f"Token refresh failed (invalid credentials / HTTP 401): {exc}")
+            raise
+    return creds
+
+
+def _override_dry_run(config: Config, dry_run: bool) -> Config:
+    import dataclasses
+    fields = {f.name: getattr(config, f.name) for f in dataclasses.fields(config) if f.name != "dry_run"}
+    return Config(**fields, dry_run=dry_run)
+
+
+def _cleanup_temp(config: Config) -> None:
+    try:
+        shutil.rmtree(config.temp_attachment_dir, ignore_errors=True)
+        config.temp_attachment_dir.mkdir(parents=True, exist_ok=True)
+    except Exception as exc:
+        logger.warning(f"Temp cleanup failed: {exc}")

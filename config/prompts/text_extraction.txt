@@ -1,0 +1,14 @@
+A healthcare staff member sent this text message as part of a Google/Yelp review payout program.
+They are reporting a review they received. Parse the message.
+
+Message: "{message_body}"
+
+Return JSON:
+{
+  "reviewer_name": "Name mentioned, or null",
+  "review_text": "Full review text if included, or null",
+  "message_type": "reviewer_name_only" | "full_review" | "question" | "acknowledgment" | "unclear",
+  "needs_followup": <true if unclear what review this refers to>
+}
+
+Return ONLY valid JSON. No preamble.

@@ -1,0 +1,70 @@
+# Secrets & Credentials
+.env
+.env.*
+!.env.example
+credentials/credentials.json
+credentials/client_secret.json
+credentials/token.json
+token.json
+
+# Runtime Data (PII — never commit)
+data/run_cache/
+data/audit_log.json
+data/unmatched_sheet_ids.json
+
+# Logs
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+coverage.xml
+*.cover
+
+# macOS
+.DS_Store
+.AppleDouble
+._*
+.Spotlight-V100
+.Trashes
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# JetBrains
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Claude Code
+.claude/
+
+# Editor swap files
+*.swp
+*.swo
+*~
+
+# Internal planning docs
+DBH_Review_Payout_Automation_PRD_v2.md
+HANDOFF.md
+PROGRESS.md
+SESSION_LOG.md
+repo-map.md

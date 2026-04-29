@@ -1,0 +1,10 @@
+{
+  "payout_25": 25.0,
+  "payout_5": 5.0,
+  "payout_bonus": 100,
+  "max_reviews_per_month": 15,
+  "best_review_email": "mirzadev03@gmail.com",
+  "master_sheet_id": "1Uci-g26Pv9KwGuAIH9XUKHGSjhnupMCslCAoRPoRYjA",
+  "sandbox_sheet_id": "1C_Idpu9_bPuJN4rMk8y6zZ5XJF3vOWVwOqRjT_hMTpA",
+  "sandbox_mode": true
+}

@@ -1,0 +1,17 @@
+{
+  "DR Alliance": {"code": "DR_ALLIANCE", "full_name": "Desert Rose Alliance"},
+  "DR HB": {"code": "DR_HB", "full_name": "Desert Rose Huntington Beach"},
+  "RR FV": {"code": "RR_FV", "full_name": "Renaissance Recovery Fountain Valley"},
+  "RR OC": {"code": "RR_OC", "full_name": "Renaissance Recovery Orange County"},
+  "RR Palm Beach": {"code": "RR_PALM_BEACH", "full_name": "Renaissance Recovery Palm Beach"},
+  "RR FL": {"code": "RR_FL", "full_name": "Renaissance Recovery Florida"},
+  "CAD Laguna": {"code": "CAD_LAGUNA", "full_name": "California Addiction Detox Laguna"},
+  "COC Tustin": {"code": "COC_TUSTIN", "full_name": "Choice of Care Tustin"},
+  "GL Orchard": {"code": "GL_ORCHARD", "full_name": "Gratitude Lodge Orchard"},
+  "GL LA": {"code": "GL_LA", "full_name": "Gratitude Lodge Los Angeles"},
+  "GL LB": {"code": "GL_LB", "full_name": "Gratitude Lodge Long Beach"},
+  "GL Newport Orchard": {"code": "GL_NEWPORT_ORCHARD", "full_name": "Gratitude Lodge Newport Orchard"},
+  "Alliance": {"code": "ALLIANCE", "full_name": "Alliance Recovery"},
+  "CO": {"code": "CO", "full_name": "Cultivate"},
+  "California Detox": {"code": "CAL_DETOX", "full_name": "California Detox"}
+}

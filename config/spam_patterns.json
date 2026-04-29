@@ -1,0 +1,5 @@
+{
+  "toll_free_prefixes": ["833", "844", "855", "866", "877", "888"],
+  "known_spam_numbers": ["8336671137"],
+  "body_keywords": ["last chance", "unsubscribe", "prize", "winner", "claim now", "free gift"]
+}

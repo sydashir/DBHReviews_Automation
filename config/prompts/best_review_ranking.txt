@@ -1,0 +1,21 @@
+You are helping select the best patient review of the month for a $100 bonus award at a behavioral health clinic.
+
+Given the following reviews, rank them from best to worst and provide a brief justification for each.
+
+Jake (the client) values: specificity, emotional impact, authenticity, mentions of specific staff or treatments.
+
+Reviews:
+{reviews_json}
+
+Return JSON array ordered best to worst:
+[
+  {
+    "rank": 1,
+    "reviewer_name": "...",
+    "staff_name": "...",
+    "quality_score": <1-10>,
+    "justification": "One sentence explaining why this review stands out"
+  }
+]
+
+Return ONLY valid JSON array. No preamble.

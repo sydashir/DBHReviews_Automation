@@ -1,0 +1,31 @@
+You are analyzing an image sent by a healthcare staff member.
+The image contains a screenshot or photo of a Google or Yelp review.
+
+Extract ALL reviews visible in the image. Return a JSON array (even if only 1 review).
+
+For each review, extract:
+{
+  "reviewer_name": "Full name of the reviewer, or null if not visible",
+  "star_rating": <integer 1-5, count filled stars, or null if not visible>,
+  "review_text": "Full verbatim review text, or null if blank",
+  "platform": "Google" | "Yelp" | "Other" | null,
+  "facility_mentioned": "Name of facility mentioned in the review text, or null",
+  "has_text": <true if review body contains more than one sentence, else false>,
+  "word_count": <integer count of words in review_text, 0 if null>,
+  "quality_score": <integer 1-10: rate how compelling/positive/specific this review is>,
+  "extraction_confidence": "high" | "medium" | "low",
+  "extraction_notes": "Describe any issues: cropped image, blur, photo-of-screen, multiple reviews, partial text visible"
+}
+
+Rules:
+- star_rating: count only the FILLED/colored stars, not outline stars
+- has_text: true only if the review body has more than ONE complete sentence
+- quality_score rubric:
+  * 1-3: generic, very short, or vague ("Great place!")
+  * 4-6: moderate detail, mentions specific experience
+  * 7-8: specific, emotional, mentions staff names or treatments
+  * 9-10: exceptional, highly specific, very personal story, strong emotional impact
+- If this is a photo of a phone screen (not a clean screenshot), note it in extraction_notes and set confidence to "medium"
+- If multiple reviews are visible, return ALL of them as array items
+- Do not include aggregate star ratings (e.g., "4.9 stars" shown as a business rating) — only individual review ratings
+- Return ONLY valid JSON array. No preamble, no markdown, no explanation.
