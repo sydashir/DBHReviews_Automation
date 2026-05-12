@@ -33,11 +33,12 @@ def write_review(
 
     # Run-level dedup (within a single run, across all messages)
     if seen_this_run is not None:
-        key = (staff.name, review.reviewer_name, date_str)
+        bu = review.facility_mentioned or staff.facility
+        key = (staff.name, review.reviewer_name, date_str, bu, review.platform.value)
         if key in seen_this_run:
             logger.warning(
                 f"DUPLICATE SKIPPED: {review.reviewer_name} already recorded "
-                f"for {staff.name} on {date_str} in this run"
+                f"for {staff.name} on {date_str} [{review.platform.value}|{bu}] in this run"
             )
             return False
         seen_this_run.add(key)
@@ -59,10 +60,12 @@ def write_review(
         return False
 
     # Sheet-level dedup (prevents double-writes across separate runs)
-    if row_exists(service, sheet_id, tab, review.reviewer_name, date_str):
+    platform_code = _PLATFORM_CODES.get(review.platform.value, "")
+    bu = review.facility_mentioned or staff.facility
+    if row_exists(service, sheet_id, tab, review.reviewer_name, date_str, platform_code, bu):
         logger.info(
             f"DUPLICATE SKIPPED: {review.reviewer_name} on {date_str} "
-            f"already in '{tab}' for {staff.name}"
+            f"[{platform_code or 'unknown platform'}|{bu}] already in '{tab}' for {staff.name}"
         )
         return False
 
@@ -73,19 +76,34 @@ def write_review(
 
 
 def row_exists(
-    service: Resource, sheet_id: str, tab: str, reviewer_name: str, date_str: str
+    service: Resource, sheet_id: str, tab: str, reviewer_name: str, date_str: str,
+    platform_code: str = "",
+    bu: str = "",
 ) -> bool:
-    """Check if a row with this reviewer_name + date already exists in the tab.
+    """Check if an identical row already exists in the tab.
 
-    Column B (index 1) = Review Name, Column C (index 2) = Date (Notified).
+    Checks reviewer_name + date + platform + BU (facility).
+    All four must match to be considered a duplicate — so the same patient
+    reviewing the same staff member at two different facilities (e.g. District
+    Recovery Community AND RR) on the same day is NOT blocked.
+    Falls back gracefully when platform or BU are unknown (empty string).
     """
     try:
-        values = sheets_client.read_range(service, sheet_id, f"'{tab}'!A:C")
+        values = sheets_client.read_range(service, sheet_id, f"'{tab}'!A:E")
     except Exception:
         return False
     for row in values:
-        if len(row) >= 3 and row[1] == reviewer_name and row[2] == date_str:
-            return True
+        if len(row) < 3 or row[1] != reviewer_name or row[2] != date_str:
+            continue
+        if platform_code:
+            row_platform = row[4] if len(row) >= 5 else ""
+            if row_platform != platform_code:
+                continue  # different platform — not a duplicate
+        if bu:
+            row_bu = row[3] if len(row) >= 4 else ""
+            if row_bu != bu:
+                continue  # different facility — not a duplicate
+        return True
     return False
 
 
@@ -134,12 +152,16 @@ def _build_row(review: ReviewEntry, date_str: str, staff: StaffMember) -> list:
     platform_code = _PLATFORM_CODES.get(review.platform.value, "")
     note = _clean_note(review)
     payout = review.sub_total_payout or 0.0
+    # Use the specific facility named in the review (e.g. "RR" vs "District Recovery Community")
+    # so that a patient reviewing the same staff member at two locations produces distinct BU values.
+    # Falls back to staff's registered facility when Claude couldn't identify one from the screenshot.
+    bu = review.facility_mentioned or staff.facility
 
     return [
         staff.name,              # A — Staff Member
         review.reviewer_name,    # B — Review Name
         date_str,                # C — Date (Notified)
-        staff.facility,          # D — BU
+        bu,                      # D — BU (facility where the review was posted)
         platform_code,           # E — Platform
         "",                      # F — Not Live (manual)
         "",                      # G — Family/Friend of (manual)
@@ -245,6 +267,67 @@ def write_winner_summary_row(
         )
     except Exception as exc:
         logger.warning(f"Could not write winner summary row: {exc}")
+
+
+def write_winner_to_master_sheet(
+    service: Resource,
+    master_sheet_id: str,
+    tab: str,
+    staff_name: str,
+    reviewer_name: str,
+    dry_run: bool = True,
+) -> None:
+    """Write the best review winner into cell G2 of the master sheet's month tab.
+
+    Row 2 is the month metadata row (Month:, Total Cost:, Est. Monthly Reviews:).
+    G2 is unused and safe — no IMPORTRANGE formulas in that cell.
+    """
+    if dry_run:
+        logger.info(
+            f"[DRY RUN] Would write best review winner '{staff_name}' "
+            f"to master sheet tab '{tab}' cell G2"
+        )
+        return
+
+    winner_text = f"Best Review Winner: {staff_name} — Reviewer: {reviewer_name}"
+
+    try:
+        sheets_client.write_range(
+            service, master_sheet_id,
+            f"'{tab}'!G2",
+            [[winner_text]],
+        )
+
+        tab_id = sheets_client.get_sheet_id_for_tab(service, master_sheet_id, tab)
+        if tab_id is not None:
+            sheets_client.batch_write(service, [
+                {
+                    "repeatCell": {
+                        "range": {
+                            "sheetId": tab_id,
+                            "startRowIndex": 1,
+                            "endRowIndex": 2,
+                            "startColumnIndex": 6,
+                            "endColumnIndex": 7,
+                        },
+                        "cell": {
+                            "userEnteredFormat": {
+                                "backgroundColor": {
+                                    "red": 1.0, "green": 0.976, "blue": 0.804
+                                },
+                                "textFormat": {"bold": True},
+                            }
+                        },
+                        "fields": "userEnteredFormat(backgroundColor,textFormat)",
+                    }
+                }
+            ], master_sheet_id)
+
+        logger.info(
+            f"Written best review winner to master sheet tab '{tab}' G2: {staff_name}"
+        )
+    except Exception as exc:
+        logger.warning(f"Could not write winner to master sheet: {exc}")
 
 
 def count_paid_rows_in_tab(

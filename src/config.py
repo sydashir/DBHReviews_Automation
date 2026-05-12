@@ -39,6 +39,8 @@ class Config:
     template_sheet_id: str
     audit_log_sheet_id: str
 
+    google_maps_api_key: str
+
     log_level: str
     dry_run: bool
 
@@ -86,6 +88,7 @@ def load_config() -> Config:
         sandbox_sheet_id=_optional("SANDBOX_SHEET_ID", ""),
         template_sheet_id=_optional("TEMPLATE_SHEET_ID"),
         audit_log_sheet_id=_optional("AUDIT_LOG_SHEET_ID"),
+        google_maps_api_key=_optional("GOOGLE_MAPS_API_KEY", ""),
         log_level=_optional("LOG_LEVEL", "INFO"),
         dry_run=_optional("DRY_RUN", "true").lower() == "true",
         max_attachments_per_message=int(_optional("MAX_ATTACHMENTS_PER_MESSAGE", "10")),

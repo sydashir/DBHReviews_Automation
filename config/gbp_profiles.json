@@ -1,0 +1,226 @@
+[
+  {
+    "store_code": "09665322109680477717",
+    "name": "Addiction Hotline - Drug & Alcohol Rehab Call Center Palos Verdes, CA",
+    "address": "609 Deep Valley Dr, Suite 200, Rolling Hills Estates, CA 90274",
+    "status": "verified",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "13014080739226328506",
+    "name": "Addiction Hotline - Drug & Alcohol Rehab Port Hueneme Call Center",
+    "address": "300 E Esplanade Dr 9th floor, Oxnard, CA 93036",
+    "status": "verified",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "00460890456277460508",
+    "name": "Addiction Hotline - Hermosa Beach Drug & Alcohol Rehab Call Center",
+    "address": "2447 Pacific Coast Hwy, 2nd floor, Hermosa Beach, CA 90254",
+    "status": "verified",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "09701802653655594730",
+    "name": "Addiction Hotline - Los Angeles Drug & Alcohol Rehab Call Center",
+    "address": "633 West 5th Street Downtown Los Angeles, Floor 26, Los Angeles, CA 90071",
+    "status": "verified",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "12030694189113242704",
+    "name": "Addiction Hotline - Malibu Drug & Alcohol Rehab Call Center",
+    "address": "8383 Wilshire Blvd suite 800, Beverly Hills, CA 90211",
+    "status": "verification_required",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "07495063189399580347",
+    "name": "Addiction Hotline - Orange County Drug & Alcohol Rehab Call Center",
+    "address": "1100 Town and Country Rd Suite 1250, Orange, CA 92868",
+    "status": "suspended",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "13739490997367896241",
+    "name": "Alliance Recovery-Drug & Alcohol Rehab Los Angeles Addiction Treatment Center",
+    "address": "813 N Harvard Blvd, Los Angeles, CA 90029",
+    "status": "verified",
+    "facility_key": "Alliance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "",
+    "name": "California Detox - Orange County",
+    "address": "31365 Monterey St, Laguna Beach, CA 92651",
+    "status": "verified",
+    "facility_key": "California Detox",
+    "active": true
+  },
+  {
+    "store_code": "00013433305748413033",
+    "name": "Connections OC-Mental Health Orange County, CA Treatment Center",
+    "address": "2403 N Shady Forest Ln, Orange, CA 92867",
+    "status": "verified",
+    "facility_key": "Connections OC",
+    "active": true
+  },
+  {
+    "store_code": "13836279135559011952",
+    "name": "Connections OC-Mental Health Orange County, CA Treatment Center",
+    "address": "17841 Lincoln St, Villa Park, CA 92861",
+    "status": "verified",
+    "facility_key": "Connections OC",
+    "active": true
+  },
+  {
+    "store_code": "13412471130365998211",
+    "name": "Connections OC-Mental Health Treatment Center Tustin, CA",
+    "address": "17811 Bigelow Park, Tustin, CA 92780",
+    "status": "verified",
+    "facility_key": "Connections OC",
+    "active": true
+  },
+  {
+    "store_code": "",
+    "name": "District Behavioral Health-Orange County Drug Detox Outpatient Rehab Mental Health HQ",
+    "address": "4000 MacArthur blvd, Suite 300, Newport Beach, CA 92660",
+    "status": "verification_required",
+    "facility_key": "The District Recovery Community",
+    "active": true
+  },
+  {
+    "store_code": "1d7bc982a5914fb4963f01714b899043",
+    "name": "Gratitude Lodge-Drug & Alcohol Addiction Rehab Center Long Beach, CA",
+    "address": "3849 Chatwin Ave, Long Beach, CA 90808",
+    "status": "verified",
+    "facility_key": "Gratitude Lodge",
+    "active": true
+  },
+  {
+    "store_code": "14397755186981700969",
+    "name": "Gratitude Lodge Drug & Alcohol Rehab Center Los Angeles",
+    "address": "3010 E 1st St, Long Beach, CA 90803",
+    "status": "verified",
+    "facility_key": "Gratitude Lodge",
+    "active": true
+  },
+  {
+    "store_code": "",
+    "name": "Gratitude Lodge-Drug & Alcohol Substance Abuse Addiction Center Newport Beach, CA",
+    "address": "20132 Redlands Dr, Newport Beach, CA 92660",
+    "status": "verified",
+    "facility_key": "Gratitude Lodge",
+    "active": true
+  },
+  {
+    "store_code": "",
+    "name": "Gratitude Lodge-Southern California Drug & Alcohol Addiction Treatment Center",
+    "address": "1661 Orchard Dr, Newport Beach, CA 92660",
+    "status": "verified",
+    "facility_key": "Gratitude Lodge",
+    "active": true
+  },
+  {
+    "store_code": "14173856697344481351",
+    "name": "Inpatient Mental Health Finder-Los Angeles Facility",
+    "address": "515 Flower Street, 18th Floor, Los Angeles, CA 90071",
+    "status": "verified",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "03516186134439139114",
+    "name": "Inpatient Mental Health Finder-Orange County Call Center",
+    "address": "901 W Civic Center Dr, Suite 200, Santa Ana, CA 92703",
+    "status": "suspended",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "06730156576590631757",
+    "name": "Inpatient Mental Health Finder - Palos Verdes Call Center",
+    "address": "609 Deep Valley Drive Rolling Hills, Rolling Hills Estates, CA 90274",
+    "status": "verification_required",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "09475964925363805003",
+    "name": "Inpatient Mental Health Finder - Port Hueneme Call Center",
+    "address": "1000 Town Center Dr, Oxnard, CA 93036",
+    "status": "verified",
+    "facility_key": null,
+    "active": false
+  },
+  {
+    "store_code": "11179700328254725835",
+    "name": "Renaissance Recovery-Delray Drug & Alcohol Rehab Treatment Center",
+    "address": "190 Congress Park Dr, Suite 100, Delray Beach, FL 33445",
+    "status": "suspended",
+    "facility_key": "Renaissance Recovery",
+    "active": false
+  },
+  {
+    "store_code": "10315325982099956311",
+    "name": "Renaissance Recovery-Drug & Alcohol Rehab Treatment Center Florida",
+    "address": "3150 Prince Dr, Lake Worth Beach, FL 33461",
+    "status": "verified",
+    "facility_key": "Renaissance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "",
+    "name": "Renaissance Recovery Drug & Alcohol Rehab Treatment Center Orange County, CA",
+    "address": "10175 Slater Avenue, Suite 200, Fountain Valley, CA 92708",
+    "status": "verified",
+    "facility_key": "Renaissance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "04694975629216879669",
+    "name": "Renaissance Recovery Florida",
+    "address": "410 Lake Osborne Dr, Lake Worth Beach, FL 33461",
+    "status": "verified",
+    "facility_key": "Renaissance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "16887182260915550752",
+    "name": "Renaissance Recovery - Nashville Outpatient Drug & Alcohol Rehab",
+    "address": "2200 8th Ave S, Nashville, TN 37204",
+    "status": "verified",
+    "facility_key": "Renaissance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "08737659069952566283",
+    "name": "Renaissance Recovery - Nashville Sober Living HQ",
+    "address": "1108 McKennie Ave, Nashville, TN 37206",
+    "status": "verified",
+    "facility_key": "Renaissance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "06164185909659765436",
+    "name": "Renaissance Recovery - Palm Beach",
+    "address": "327 W Lantana Rd, Lantana, FL 33462",
+    "status": "verified",
+    "facility_key": "Renaissance Recovery",
+    "active": true
+  },
+  {
+    "store_code": "",
+    "name": "The District Recovery Community - Huntington Beach CA",
+    "address": "19671 Beach Boulevard #442, Huntington Beach, CA 92648",
+    "status": "verified",
+    "facility_key": "The District Recovery Community",
+    "active": true
+  }
+]

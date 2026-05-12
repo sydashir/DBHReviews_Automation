@@ -11,7 +11,7 @@ from loguru import logger
 from src.clients import gmail_client, sheets_client
 from src.clients.anthropic_client import build_client
 from src.config import Config, load_config
-from src.flows import best_review
+from src.flows import best_review, gbp_scanner
 from src.api.routes.settings import _load as _load_settings
 from src.models import AuditLogEntry, MessageType, MonthlyRunReport, ProcessedMessage, ReviewEntry
 from src.processors import classifier, facility_validator, qualifier
@@ -65,6 +65,23 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
 
     run_completed = False
     try:
+        # ── Phase 0: pull reviews directly from all GBP profiles ──
+        gbp_results = gbp_scanner.scan(
+            api_key=config.google_maps_api_key,
+            registry=registry,
+            month=month,
+            run_id=run_id,
+            profiles_path=config.project_root / "config" / "gbp_profiles.json",
+        )
+        for review, staff in gbp_results:
+            review = qualifier.qualify(review, monthly_counts.get(staff.name, 0))
+            if review.sub_total_payout > 0:
+                monthly_counts[staff.name] = monthly_counts.get(staff.name, 0) + 1
+            message_reviews.append((review, staff))
+            if staff.name not in report.staff_with_reviews:
+                report.staff_with_reviews.append(staff.name)
+        logger.info(f"GBP scan added {len(gbp_results)} reviews to pipeline")
+
         # ── Phase 1: extract reviews from all messages (no sheet writes yet) ──
         for raw_msg in gmail_client.iter_voice_messages(gmail_svc, start_str, end_str):
             report.total_messages_fetched += 1
@@ -99,22 +116,32 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
                         report.staff_with_reviews.append(processed.staff_member.name)
 
         # ── Phase 2: deduplicate — keep highest-payout version per reviewer ──
-        # Key: (staff_name, reviewer_name, date_str)
-        dedup_map: dict[tuple[str, str, str], tuple[ReviewEntry, StaffMember]] = {}
+        # Key: (staff_name, reviewer_name, date_str, facility, platform)
+        # facility + platform included so same patient reviewing two GBP locations
+        # (e.g. District Recovery Community AND RR) on the same day is NOT dropped.
+        dedup_map: dict[tuple[str, str, str, str, str], tuple[ReviewEntry, StaffMember]] = {}
         for review, staff in message_reviews:
             date_str = format_sheet_date(review.review_date)
-            key = (staff.name, review.reviewer_name, date_str)
+            key = (
+                staff.name,
+                review.reviewer_name,
+                date_str,
+                review.facility_mentioned or "",
+                review.platform.value,
+            )
             if key in dedup_map:
                 kept_payout = dedup_map[key][0].sub_total_payout
                 if review.sub_total_payout > kept_payout:
                     logger.info(
                         f"DEDUP upgrade: {review.reviewer_name} for {staff.name} "
+                        f"[{review.platform.value}|{review.facility_mentioned or 'unknown'}] "
                         f"${kept_payout:.2f} → ${review.sub_total_payout:.2f}"
                     )
                     dedup_map[key] = (review, staff)
                 else:
                     logger.info(
                         f"DEDUP discard: {review.reviewer_name} for {staff.name} "
+                        f"[{review.platform.value}|{review.facility_mentioned or 'unknown'}] "
                         f"(kept ${kept_payout:.2f}, discarded ${review.sub_total_payout:.2f})"
                     )
             else:
@@ -152,6 +179,11 @@ def run_monthly(month: str, dry_run: bool | None = None) -> MonthlyRunReport:
                 winner_sheet_id = sandbox_sheet_id
             best_review.apply_winner(
                 sheets_svc, br_result.winner, winner_sheet_id, month, dry_run=config.dry_run
+            )
+            sheets_writer.write_winner_to_master_sheet(
+                sheets_svc, config.master_sheet_id, month,
+                br_result.winner.staff_id, br_result.winner.reviewer_name,
+                dry_run=config.dry_run,
             )
             best_review.send_notification_email(
                 gmail_svc, br_result, month, config,

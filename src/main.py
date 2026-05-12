@@ -84,6 +84,41 @@ def auth_check() -> None:
         click.echo(f"✗ Anthropic API: {exc}")
 
 
+@cli.command("gbp-check")
+@click.option("--month", default=None, help="Month to preview, e.g. 'May 2026'. Defaults to current month.")
+def gbp_check(month: str | None) -> None:
+    """Test GBP API connectivity and preview reviews that would be pulled."""
+    from src.config import load_config
+    from src.flows.gbp_scanner import scan
+    from src.registry.staff_registry import StaffRegistry
+    from datetime import datetime
+
+    config = load_config()
+    registry = StaffRegistry(config.staff_registry_path)
+
+    if not month:
+        now = datetime.utcnow()
+        month = now.strftime("%b %Y")
+
+    click.echo(f"Scanning GBP profiles for {month} ...")
+    results = scan(
+        api_key=config.google_maps_api_key,
+        registry=registry,
+        month=month,
+        run_id="gbp-check",
+        profiles_path=config.project_root / "config" / "gbp_profiles.json",
+    )
+    if not results:
+        click.echo("No attributed reviews found. Check logs above for details.")
+        return
+    click.echo(f"\nFound {len(results)} attributed reviews:")
+    for review, staff in results:
+        click.echo(
+            f"  {staff.name:30s} | {review.reviewer_name:25s} | "
+            f"{review.star_rating}★ | {review.facility_mentioned}"
+        )
+
+
 @cli.command("sync-registry")
 def sync_registry() -> None:
     """Pull staff data from master sheet and update staff_registry.json."""

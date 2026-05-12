@@ -15,7 +15,8 @@ from loguru import logger
 
 _VOICE_SENDER_DOMAIN = "txt.voice.google.com"
 # Phone is embedded in the From address: digits.1{10-digit-phone}.hash@txt.voice.google.com
-_PHONE_FROM_HEADER_RE = re.compile(r"\d+\.1(\d{10})\.\w+@txt\.voice\.google\.com")
+# Hash may contain hyphens (e.g. 8RM-BB52sR), so use [\w-]+ not \w+
+_PHONE_FROM_HEADER_RE = re.compile(r"\d+\.1(\d{10})\.[\w-]+@txt\.voice\.google\.com")
 
 
 def build_service(creds) -> Resource:

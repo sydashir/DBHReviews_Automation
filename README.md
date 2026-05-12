@@ -204,7 +204,7 @@ The dashboard is the primary interface for the accounts team. Start it with:
 ```bash
 source venv/bin/activate
 python3 dashboard.py
-```
+````
 
 Or use the convenience script:
 
